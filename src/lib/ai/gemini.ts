@@ -9,27 +9,36 @@ type GenerateContentOptions = {
   systemInstruction?: string;
 };
 
-function getGeminiApiKeys() {
-  const primary = (process.env.GEMINI_API_KEY || process.env.GOOGLE_GEMINI_API_KEY || "").trim();
-  const secondary = (process.env.GEMINI_API_KEYS || "").trim();
-  const all = [primary, ...secondary.split(",")]
-    .map((key) => key.trim())
+let nextGeminiKeyIndex = 0;
+
+function splitConfigList(value: string | undefined) {
+  return (value || "")
+    .split(",")
+    .map((entry) => entry.trim())
     .filter(Boolean);
+}
+
+function getGeminiApiKeys() {
+  const all = [
+    ...splitConfigList(process.env.GEMINI_API_KEY),
+    ...splitConfigList(process.env.GOOGLE_GEMINI_API_KEY),
+    ...splitConfigList(process.env.GEMINI_API_KEYS),
+  ];
   return [...new Set(all)];
 }
 
+function rotateApiKeyOrder(apiKeys: string[]) {
+  if (apiKeys.length < 2) return apiKeys;
+  const start = nextGeminiKeyIndex % apiKeys.length;
+  nextGeminiKeyIndex = (nextGeminiKeyIndex + 1) % apiKeys.length;
+  return [...apiKeys.slice(start), ...apiKeys.slice(0, start)];
+}
+
 function getGeminiModels() {
-  const configured = (process.env.GEMINI_MODELS || process.env.GEMINI_MODEL || "gemini-2.0-flash").trim();
-  return configured
-    .split(",")
-    .map((model) => model.trim())
-    .filter(Boolean)
-    .length
-    ? configured
-        .split(",")
-        .map((model) => model.trim())
-        .filter(Boolean)
-    : ["gemini-2.0-flash"];
+  const models = splitConfigList(process.env.GEMINI_MODELS || process.env.GEMINI_MODEL);
+  return models.length
+    ? [...new Set(models)]
+    : ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"];
 }
 
 function getGeminiConfig() {
@@ -46,8 +55,36 @@ export function getGeminiModelName() {
   return getGeminiConfig().model;
 }
 
-function isTransientGeminiError(message: string) {
-  return /429|resource exhausted|too many requests|temporar|high demand|try again later|overloaded|503|service unavailable|rate limit/i.test(message);
+function isTransientGeminiError(message: string, status?: number) {
+  return (
+    status === 408 ||
+    status === 429 ||
+    status === 500 ||
+    status === 502 ||
+    status === 503 ||
+    status === 504 ||
+    /resource exhausted|too many requests|temporar|high demand|try again later|overloaded|service unavailable|rate limit|fetch failed|network error/i.test(message)
+  );
+}
+
+function isUnavailableModelError(status: number, message: string) {
+  return (
+    status === 404 ||
+    /model[^\n]*(not found|not available|no longer available|does not exist|unsupported)|(?:not found|not available|no longer available|does not exist|unsupported)[^\n]*model/i.test(
+      message,
+    )
+  );
+}
+
+function readGeminiErrorMessage(body: string, status: number) {
+  if (!body) return `Gemini request failed (${status})`;
+  try {
+    const parsed = JSON.parse(body) as { error?: { message?: string } };
+    if (parsed.error?.message) return parsed.error.message;
+  } catch {
+    // Keep the response body when it is not a Gemini JSON error.
+  }
+  return body;
 }
 
 function formatGeminiError(message: string) {
@@ -59,7 +96,8 @@ function formatGeminiError(message: string) {
 
 /** Google AI Studio keys use model id in the URL — there is no model picker on the key page. */
 export async function geminiGenerateContent(options: GenerateContentOptions): Promise<string> {
-  const { apiKeys, models } = getGeminiConfig();
+  const { apiKeys: configuredApiKeys, models } = getGeminiConfig();
+  const apiKeys = rotateApiKeyOrder(configuredApiKeys);
   if (!apiKeys.length) {
     throw new Error(
       "Gemini is not configured. Set GEMINI_API_KEY or GEMINI_API_KEYS in .env.local (from Google AI Studio), and optionally configure GEMINI_MODELS for fallback model rotation.",
@@ -68,8 +106,11 @@ export async function geminiGenerateContent(options: GenerateContentOptions): Pr
 
   let lastError: Error | null = null;
 
-  for (const model of models) {
+  const rejectedKeys = new Set<string>();
+
+  modelLoop: for (const model of models) {
     for (const apiKey of apiKeys) {
+      if (rejectedKeys.has(apiKey)) continue;
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
       try {
@@ -82,27 +123,38 @@ export async function geminiGenerateContent(options: GenerateContentOptions): Pr
               : {}),
             contents: [{ role: "user", parts: options.parts }],
             generationConfig: {
-              temperature: options.temperature ?? 0.2,
+              // Gemini 3.6+ and Gemini 4 ignore temperature and are moving toward
+              // rejecting custom values. Keep sampling controls only for older models.
+              ...(!/^gemini-(?:3\.[6-9]\d*|[4-9])(?:-|$)/i.test(model)
+                ? { temperature: options.temperature ?? 0.2 }
+                : {}),
               ...(options.json ? { responseMimeType: "application/json" } : {}),
             },
           }),
         });
 
         if (!res.ok) {
-          const text = await res.text().catch(() => "");
-          let message = text || `Gemini request failed (${res.status})`;
-          try {
-            const parsed = JSON.parse(text) as { error?: { message?: string } };
-            if (parsed.error?.message) message = parsed.error.message;
-          } catch {
-            // keep raw text
-          }
-
+          const body = await res.text().catch(() => "");
+          const message = readGeminiErrorMessage(body, res.status);
           const err = new Error(formatGeminiError(message));
           lastError = err;
-          if (isTransientGeminiError(message) || res.status === 429 || res.status === 503) {
+
+          // Credential errors belong to the key, so try another configured project key.
+          if (res.status === 401 || res.status === 403) {
+            rejectedKeys.add(apiKey);
             continue;
           }
+
+          // A missing/retired model will fail for every key. Move directly to the next model.
+          if (isUnavailableModelError(res.status, message)) continue modelLoop;
+
+          // Capacity/overload is model-wide more often than key-specific; try another model.
+          if (res.status === 503 || res.status === 500 || res.status === 502 || res.status === 504) {
+            continue modelLoop;
+          }
+
+          // A 429 can be project-specific; try the next project key before changing models.
+          if (res.status === 429 || isTransientGeminiError(message, res.status)) continue;
           throw err;
         }
 
@@ -114,6 +166,9 @@ export async function geminiGenerateContent(options: GenerateContentOptions): Pr
         if (json.error?.message) {
           const err = new Error(formatGeminiError(json.error.message));
           lastError = err;
+          if (/model[^\n]*(not found|not available|no longer available|does not exist|unsupported)/i.test(json.error.message)) {
+            continue modelLoop;
+          }
           if (isTransientGeminiError(json.error.message)) continue;
           throw err;
         }

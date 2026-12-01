@@ -1172,7 +1172,8 @@ function NewTemplatePageInner() {
           throw err;
         }
 
-        const waitMs = 1800 * (attempt + 1);
+        const backoffMs = Math.min(8000, 1000 * 2 ** attempt);
+        const waitMs = Math.round(backoffMs * (0.75 + Math.random() * 0.5));
         setAiMessages((prev) => [
           ...prev.filter((m) => !m.isTyping),
           {
