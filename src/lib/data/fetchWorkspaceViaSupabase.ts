@@ -82,13 +82,6 @@ export async function fetchWorkspaceViaSupabase(
     .eq("tenant_id", tenantPayload.id)
     .eq("user_id", userId);
   if (options.signal) membershipQuery = membershipQuery.abortSignal(options.signal);
-  const { data: membership, error: memErr } = await membershipQuery.maybeSingle();
-
-  if (memErr || !membership) {
-    const err = new Error("Forbidden") as Error & { status?: number };
-    err.status = 403;
-    throw err;
-  }
 
   let categoryQuery = supabase
     .from("categories")
@@ -97,7 +90,19 @@ export async function fetchWorkspaceViaSupabase(
     .order("sort_order", { ascending: true })
     .order("name", { ascending: true });
   if (options.signal) categoryQuery = categoryQuery.abortSignal(options.signal);
-  const { data: categoryRows, error: catErr } = await categoryQuery;
+
+  // Both reads are scoped by the resolved tenant and can safely run together.
+  // This removes one cross-region database round trip from workspace startup.
+  const [
+    { data: membership, error: memErr },
+    { data: categoryRows, error: catErr },
+  ] = await Promise.all([membershipQuery.maybeSingle(), categoryQuery]);
+
+  if (memErr || !membership) {
+    const err = new Error("Forbidden") as Error & { status?: number };
+    err.status = 403;
+    throw err;
+  }
 
   if (catErr) {
     const err = new Error(catErr.message) as Error & { status?: number };

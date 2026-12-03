@@ -48,24 +48,27 @@ export default async function TemplatesPage({
     return <div className="p-4 text-sm text-foreground/70">Brand templates are temporarily unavailable. Try again after the brand sync finishes.</div>;
   }
 
-  const { data: catRows } = await svc
-    .from("categories")
-    .select("id, name, sort_order")
-    .eq("tenant_id", tenant.id)
-    .order("sort_order", { ascending: true })
-    .order("name", { ascending: true });
+  // These reads only depend on the resolved tenant, so do them together instead of
+  // making the page wait for two sequential database round trips.
+  const [{ data: catRows }, { data: tplRows }] = await Promise.all([
+    svc
+      .from("categories")
+      .select("id, name, sort_order")
+      .eq("tenant_id", tenant.id)
+      .order("sort_order", { ascending: true })
+      .order("name", { ascending: true }),
+    svc
+      .from("form_templates")
+      .select("id, title, category_id, schema, updated_at")
+      .eq("tenant_id", tenant.id)
+      .order("updated_at", { ascending: false }),
+  ]);
 
   const categories: CategoryRow[] = (catRows || []).map((c) => ({
     id: c.id as string,
     name: c.name as string,
     sortOrder: Number(c.sort_order ?? 0),
   }));
-
-  const { data: tplRows } = await svc
-    .from("form_templates")
-    .select("id, title, category_id, schema, updated_at")
-    .eq("tenant_id", tenant.id)
-    .order("updated_at", { ascending: false });
 
   const templates: TemplateRow[] = (tplRows || [])
     .filter((t) => isLiveTemplateSchema(t.schema))
