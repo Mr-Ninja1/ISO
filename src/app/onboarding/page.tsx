@@ -7,11 +7,14 @@ import { useAuth } from "@/components/AuthProvider";
 import { createClient } from "@/lib/auth";
 import { AppLoadingScreen } from "@/components/AppLoadingScreen";
 import { apiUrl } from "@/lib/client/apiBase";
+import { INDUSTRY_SECTORS } from "@/lib/industrySectors";
 
 export default function OnboardingPage() {
   const router = useRouter();
   const { user, session, loading: authLoading, signOut } = useAuth();
   const [name, setName] = useState("");
+  const [selectedSectors, setSelectedSectors] = useState<string[]>([]);
+  const [otherSector, setOtherSector] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
@@ -44,6 +47,14 @@ export default function OnboardingPage() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
+    if (!selectedSectors.length) {
+      setError("Choose at least one sector for your brand.");
+      return;
+    }
+    if (selectedSectors.includes("other") && otherSector.trim().length < 2) {
+      setError("Tell us which sector your organisation works in.");
+      return;
+    }
     setLoading(true);
 
     try {
@@ -62,7 +73,11 @@ export default function OnboardingPage() {
           "content-type": "application/json",
           Authorization: `Bearer ${accessToken}`,
         },
-        body: JSON.stringify({ name: name.trim() }),
+        body: JSON.stringify({
+          name: name.trim(),
+          sectors: selectedSectors,
+          otherSector: otherSector.trim(),
+        }),
       });
 
       if (!response.ok) {
@@ -126,11 +141,11 @@ export default function OnboardingPage() {
 
           <h1 className="create-brand-page__title">Create your brand</h1>
           <p className="create-brand-page__lead">
-            Add your organisation name to open your workspace. You can invite your team and add a logo
-            later.
+            Add your organisation name and choose the sectors it works in. This helps us organise your
+            workspace and prepare relevant standards and starter forms.
           </p>
 
-          <form onSubmit={handleSubmit} className="mt-8 space-y-5">
+          <form onSubmit={handleSubmit} className="mt-8 space-y-6">
             <div className="space-y-2">
               <label htmlFor="name" className="text-sm font-medium text-[var(--hse-charcoal)]">
                 Brand or organisation name
@@ -151,6 +166,82 @@ export default function OnboardingPage() {
               />
             </div>
 
+            <fieldset className="space-y-2.5" disabled={loading || signingOut}>
+              <legend className="text-sm font-medium text-[var(--hse-charcoal)]">
+                Which sectors does your organisation work in?
+                <span className="ml-1 text-red-600" aria-hidden="true">*</span>
+              </legend>
+              <p className="text-xs leading-relaxed text-foreground/60">
+                Choose all that apply. The listed ISO standards are recommended starting points.
+              </p>
+              <div className="grid gap-2">
+                {INDUSTRY_SECTORS.map((sector) => {
+                  const selected = selectedSectors.includes(sector.code);
+                  return (
+                    <label
+                      key={sector.code}
+                      className={`cursor-pointer rounded-xl border p-3 transition-colors ${
+                        selected
+                          ? "border-[var(--hse-teal)] bg-[color-mix(in_srgb,var(--hse-teal)_7%,white)]"
+                          : "border-foreground/15 bg-background hover:border-foreground/30"
+                      }`}
+                    >
+                      <span className="flex items-start gap-3">
+                        <input
+                          type="checkbox"
+                          checked={selected}
+                          onChange={() => setSelectedSectors((current) =>
+                            selected
+                              ? current.filter((code) => code !== sector.code)
+                              : [...current, sector.code],
+                          )}
+                          className="mt-0.5 h-4 w-4 accent-[var(--hse-teal)]"
+                        />
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-sm font-semibold text-[var(--hse-charcoal)]">
+                            {sector.name}
+                          </span>
+                          <span className="mt-0.5 block text-xs text-foreground/60">
+                            {sector.description}
+                          </span>
+                          {sector.coreStandards.length ? (
+                            <span className="mt-2 flex flex-wrap items-center gap-1.5">
+                              <span className="text-[10px] font-medium text-foreground/50">Core ISO standards:</span>
+                              {sector.coreStandards.map((standard) => (
+                                <span
+                                  key={standard}
+                                  className="rounded-full bg-background px-2 py-0.5 text-[10px] font-medium text-[var(--hse-teal)] ring-1 ring-foreground/10"
+                                >
+                                  {standard}
+                                </span>
+                              ))}
+                            </span>
+                          ) : null}
+                        </span>
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+              {selectedSectors.includes("other") ? (
+                <div className="space-y-1.5 pt-1">
+                  <label htmlFor="other-sector" className="text-sm font-medium text-[var(--hse-charcoal)]">
+                    Your sector
+                  </label>
+                  <input
+                    id="other-sector"
+                    type="text"
+                    value={otherSector}
+                    onChange={(e) => setOtherSector(e.target.value)}
+                    maxLength={100}
+                    required
+                    className="create-brand-page__input"
+                    placeholder="e.g. Healthcare or Transport"
+                  />
+                </div>
+              ) : null}
+            </fieldset>
+
             {error ? (
               <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-800">
                 {error}
@@ -159,7 +250,13 @@ export default function OnboardingPage() {
 
             <button
               type="submit"
-              disabled={loading || signingOut || name.trim().length < 2}
+              disabled={
+                loading ||
+                signingOut ||
+                name.trim().length < 2 ||
+                selectedSectors.length === 0 ||
+                (selectedSectors.includes("other") && otherSector.trim().length < 2)
+              }
               className="ws-btn-primary inline-flex h-12 w-full items-center justify-center gap-2 text-sm disabled:cursor-not-allowed disabled:opacity-55"
             >
               {loading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}

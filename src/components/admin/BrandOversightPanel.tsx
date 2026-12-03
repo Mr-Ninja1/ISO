@@ -28,6 +28,7 @@ import { SupportContactLink } from "@/components/SupportContactLink";
 import { AdminNetworkStatusBanner } from "@/components/admin/AdminNetworkStatusBanner";
 import { AnnouncementAudienceField } from "@/components/admin/AnnouncementAudienceField";
 import type { AnnouncementAudience } from "@/lib/platformAudience";
+import { INDUSTRY_SECTORS } from "@/lib/industrySectors";
 import { adminFetch } from "@/lib/client/adminFetch";
 import { useAppOffline } from "@/lib/client/useAppOffline";
 
@@ -36,6 +37,7 @@ type BrandRow = {
   name: string;
   slug: string;
   logoUrl: string | null;
+  sectors: Array<{ code: string; label: string; coreStandards: string[] }>;
   createdAt: string;
   updatedAt: string;
   isActive: boolean;
@@ -127,6 +129,7 @@ export function BrandOversightPanel({
   const [busyMessage, setBusyMessage] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [sectorFilter, setSectorFilter] = useState("all");
   const [sortField, setSortField] = useState<SortField>("createdAt");
   const [sortOrder, setSortOrder] = useState<SortOrder>("desc");
   const [accessDenied, setAccessDenied] = useState(false);
@@ -205,13 +208,18 @@ export function BrandOversightPanel({
       result = result.filter((b) => !b.isActive);
     }
 
+    if (sectorFilter !== "all") {
+      result = result.filter((brand) => brand.sectors.some((sector) => sector.code === sectorFilter));
+    }
+
     // Filter by search query
     if (searchQuery.trim()) {
       const query = searchQuery.toLowerCase();
       result = result.filter(
         (b) =>
           b.name.toLowerCase().includes(query) ||
-          b.slug.toLowerCase().includes(query),
+          b.slug.toLowerCase().includes(query) ||
+          b.sectors.some((sector) => sector.label.toLowerCase().includes(query)),
       );
     }
 
@@ -238,7 +246,7 @@ export function BrandOversightPanel({
     });
 
     return result;
-  }, [brands, statusFilter, searchQuery, sortField, sortOrder]);
+  }, [brands, statusFilter, sectorFilter, searchQuery, sortField, sortOrder]);
 
   useEffect(() => {
     const token = session?.access_token || "";
@@ -716,7 +724,7 @@ export function BrandOversightPanel({
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search by name or slug..."
+                placeholder="Search by name, slug, or sector..."
                 className="h-10 w-full rounded-lg border border-foreground/15 bg-background pl-10 pr-4 text-sm outline-none focus:border-foreground/30 focus:ring-2 focus:ring-foreground/5"
               />
             </div>
@@ -731,6 +739,17 @@ export function BrandOversightPanel({
                 <option value="all">All statuses</option>
                 <option value="active">Active only</option>
                 <option value="inactive">Inactive only</option>
+              </select>
+              <select
+                value={sectorFilter}
+                onChange={(e) => setSectorFilter(e.target.value)}
+                aria-label="Filter brands by sector"
+                className="h-10 rounded-lg border border-foreground/15 bg-background px-3 text-sm outline-none focus:border-foreground/30"
+              >
+                <option value="all">All sectors</option>
+                {INDUSTRY_SECTORS.map((sector) => (
+                  <option key={sector.code} value={sector.code}>{sector.name}</option>
+                ))}
               </select>
               <select
                 value={sortField}
@@ -898,6 +917,19 @@ export function BrandOversightPanel({
                         {brand.memberCount} users attached
                       </span>
                     </div>
+                    {brand.sectors.length ? (
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        {brand.sectors.map((sector) => (
+                          <span
+                            key={sector.code}
+                            className="rounded-full border border-[color-mix(in_srgb,var(--hse-teal)_25%,transparent)] bg-[color-mix(in_srgb,var(--hse-teal)_6%,white)] px-2.5 py-1 text-[11px] text-[var(--hse-teal)]"
+                            title={sector.coreStandards.length ? `Core standards: ${sector.coreStandards.join(", ")}` : undefined}
+                          >
+                            {sector.label}
+                          </span>
+                        ))}
+                      </div>
+                    ) : null}
                   </div>
                 </div>
 

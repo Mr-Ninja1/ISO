@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { createServiceRoleSupabase } from "@/lib/supabase/serviceRole";
 import { ensureTenantPlan } from "@/lib/tenantPlan";
+import { isIndustrySectorCode } from "@/lib/industrySectors";
 
 function getBearerToken(req: Request) {
   const header = req.headers.get("authorization") || req.headers.get("Authorization") || "";
@@ -11,10 +12,30 @@ function getBearerToken(req: Request) {
 
 export async function POST(req: Request) {
   try {
-    const { name } = await req.json();
+    const body = (await req.json().catch(() => ({}))) as {
+      name?: unknown;
+      sectors?: unknown;
+      otherSector?: unknown;
+    };
+    const name = typeof body.name === "string" ? body.name.trim() : "";
+    const hasSectorSelection = body.sectors !== undefined;
+    const rawSectors = Array.isArray(body.sectors) ? body.sectors : [];
+    const sectors = [...new Set(rawSectors.filter((value): value is string => typeof value === "string").map((value) => value.trim()))];
+    const otherSector = typeof body.otherSector === "string" ? body.otherSector.trim() : "";
 
-    if (!name) {
-      return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
+    if (name.length < 2 || name.length > 100) {
+      return NextResponse.json({ error: "Brand name must be between 2 and 100 characters." }, { status: 400 });
+    }
+    if (
+      (hasSectorSelection && !Array.isArray(body.sectors)) ||
+      (hasSectorSelection && !sectors.length) ||
+      sectors.length > 10 ||
+      sectors.some((sector) => !isIndustrySectorCode(sector))
+    ) {
+      return NextResponse.json({ error: "Choose at least one valid sector for your brand." }, { status: 400 });
+    }
+    if (sectors.includes("other") && (otherSector.length < 2 || otherSector.length > 100)) {
+      return NextResponse.json({ error: "Enter your sector (2 to 100 characters)." }, { status: 400 });
     }
 
     const token = getBearerToken(req);
@@ -83,6 +104,21 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: tenantErr?.message || "Failed to create tenant" }, { status: 500 });
     }
 
+    if (sectors.length) {
+      const { error: sectorErr } = await svc.from("tenant_sectors").insert(
+        sectors.map((sectorCode) => ({
+          tenant_id: tenant.id,
+          sector_code: sectorCode,
+          custom_label: sectorCode === "other" ? otherSector : null,
+        })),
+      );
+
+      if (sectorErr) {
+        await svc.from("tenants").delete().eq("id", tenant.id);
+        return NextResponse.json({ error: sectorErr.message }, { status: 500 });
+      }
+    }
+
     const { error: memberErr } = await svc.from("tenant_members").insert({
       tenant_id: tenant.id,
       user_id: user.id,
@@ -99,6 +135,7 @@ export async function POST(req: Request) {
     return NextResponse.json({
       slug: tenant.slug,
       tenantId: tenant.id,
+      sectors,
       isActive: true,
       mode: "free",
       plan: {
