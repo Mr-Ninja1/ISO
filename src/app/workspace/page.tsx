@@ -39,6 +39,7 @@ import { WorkspaceSeedModal } from "@/components/WorkspaceSeedModal";
 import { WorkspaceTourModal } from "@/components/WorkspaceTourModal";
 import { FeatureSyncNotice } from "@/components/FeatureSyncNotice";
 import {
+  isAuditTemplateCacheFreshAsync,
   readAuditTemplateCache,
   readAuditTemplateCacheAsync,
   writeAuditTemplateCache,
@@ -323,11 +324,9 @@ function isDeviceWorkspacePrepared(userId: string | null, tenantSlug: string) {
   );
 }
 
-/** Next.js route prefetch fights soft navigations inside the Capacitor WebView. */
-function shouldPrefetchWorkspaceRoutes(userId: string | null, tenantSlug: string) {
-  if (isCapacitorNativeApp()) return false;
-  if (isDeviceWorkspacePrepared(userId, tenantSlug)) return false;
-  return true;
+/** Warm web routes ahead of clicks; route prefetching competes with Capacitor WebView nav. */
+function shouldPrefetchWorkspaceRoutes() {
+  return !isCapacitorNativeApp() && !isAppOffline();
 }
 
 function writeWorkspaceCache(
@@ -1146,6 +1145,10 @@ function WorkspacePageInner() {
     if (existing) return existing;
 
     const request = (async () => {
+      // Signup's bulk download stores schemas in IndexedDB, not localStorage.
+      // Respect that durable cache so hover prefetch does not download the same form again.
+      if (await isAuditTemplateCacheFreshAsync(tenantSlug, templateId)) return;
+
       const url = new URL(apiUrl("/api/audit/template"));
       url.searchParams.set("tenantSlug", tenantSlug);
       url.searchParams.set("templateId", templateId);
@@ -2702,7 +2705,7 @@ function WorkspacePageInner() {
 
   useEffect(() => {
     if (!workspace || offlineFromHook) return;
-    if (!shouldPrefetchWorkspaceRoutes(cacheUserId, workspace.tenant.slug)) return;
+    if (!shouldPrefetchWorkspaceRoutes()) return;
 
     const role = workspace.role || (workspace.isAdmin ? "ADMIN" : "MEMBER");
     const canAccessSettings =
@@ -2717,7 +2720,6 @@ function WorkspacePageInner() {
     workspace?.isAdmin,
     router,
     offlineFromHook,
-    cacheUserId,
   ]);
 
   useEffect(() => {
@@ -3658,13 +3660,18 @@ function WorkspacePageInner() {
                                 type="button"
                                 onMouseEnter={() => {
                                   scheduleTemplatePrefetch(t.id);
-                                  if (shouldPrefetchWorkspaceRoutes(cacheUserId, tenant.slug)) {
+                                  if (shouldPrefetchWorkspaceRoutes()) {
                                     router.prefetch(tenantRouteHref(tenant.slug, "audits/new", { templateId: t.id }));
                                   }
                                 }}
                                 onFocus={() => {
                                   scheduleTemplatePrefetch(t.id);
-                                  if (shouldPrefetchWorkspaceRoutes(cacheUserId, tenant.slug)) {
+                                  if (shouldPrefetchWorkspaceRoutes()) {
+                                    router.prefetch(tenantRouteHref(tenant.slug, "audits/new", { templateId: t.id }));
+                                  }
+                                }}
+                                onTouchStart={() => {
+                                  if (shouldPrefetchWorkspaceRoutes()) {
                                     router.prefetch(tenantRouteHref(tenant.slug, "audits/new", { templateId: t.id }));
                                   }
                                 }}
@@ -3774,13 +3781,18 @@ function WorkspacePageInner() {
                       tabIndex={0}
                       onMouseEnter={() => {
                         scheduleTemplatePrefetch(t.id);
-                        if (shouldPrefetchWorkspaceRoutes(cacheUserId, tenant.slug)) {
+                        if (shouldPrefetchWorkspaceRoutes()) {
                           router.prefetch(tenantRouteHref(tenant.slug, "audits/new", { templateId: t.id }));
                         }
                       }}
                       onFocus={() => {
                         scheduleTemplatePrefetch(t.id);
-                        if (shouldPrefetchWorkspaceRoutes(cacheUserId, tenant.slug)) {
+                        if (shouldPrefetchWorkspaceRoutes()) {
+                          router.prefetch(tenantRouteHref(tenant.slug, "audits/new", { templateId: t.id }));
+                        }
+                      }}
+                      onTouchStart={() => {
+                        if (shouldPrefetchWorkspaceRoutes()) {
                           router.prefetch(tenantRouteHref(tenant.slug, "audits/new", { templateId: t.id }));
                         }
                       }}
