@@ -794,6 +794,7 @@ export async function assessFormSchemaContext(input: GenerateFormSchemaInput): P
     }),
     json: true,
     temperature: 0.1,
+    thinkingLevel: "low",
   });
 
   return parseAssessResponse(parseJsonResponse(text));
@@ -955,6 +956,7 @@ export async function generateFormSchemaFromInput(
     parts: await buildGeminiParts({ text: textPrompt, image: input.image }),
     json: true,
     temperature: hasImage ? 0.1 : 0.2,
+    thinkingLevel: "low",
   });
 
   const parsed = parseJsonResponse(text);
@@ -997,6 +999,7 @@ export async function refineFormSchemaFromInput(
     parts: [{ text: textPrompt }],
     json: true,
     temperature: 0.15,
+    thinkingLevel: "low",
   });
 
   const parsed = parseJsonResponse(text);

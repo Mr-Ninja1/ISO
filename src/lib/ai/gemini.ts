@@ -7,6 +7,7 @@ type GenerateContentOptions = {
   json?: boolean;
   temperature?: number;
   systemInstruction?: string;
+  thinkingLevel?: "low" | "medium" | "high";
 };
 
 let nextGeminiKeyIndex = 0;
@@ -113,10 +114,15 @@ export async function geminiGenerateContent(options: GenerateContentOptions): Pr
       if (rejectedKeys.has(apiKey)) continue;
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
+      let requestTimeout: ReturnType<typeof setTimeout> | undefined;
+      const startedAt = Date.now();
       try {
+        const controller = new AbortController();
+        requestTimeout = setTimeout(() => controller.abort(), 25_000);
         const res = await fetch(url, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
           body: JSON.stringify({
             ...(options.systemInstruction
               ? { systemInstruction: { parts: [{ text: options.systemInstruction }] } }
@@ -129,8 +135,19 @@ export async function geminiGenerateContent(options: GenerateContentOptions): Pr
                 ? { temperature: options.temperature ?? 0.2 }
                 : {}),
               ...(options.json ? { responseMimeType: "application/json" } : {}),
+              // Apply a caller-selected reasoning budget only to Gemini 3.x models.
+              ...(/^gemini-3\./i.test(model) && options.thinkingLevel
+                ? { thinkingConfig: { thinkingLevel: options.thinkingLevel } }
+                : {}),
             },
           }),
+        });
+        clearTimeout(requestTimeout);
+        requestTimeout = undefined;
+        console.info("[Gemini] generateContent response", {
+          model,
+          status: res.status,
+          durationMs: Date.now() - startedAt,
         });
 
         if (!res.ok) {
@@ -182,11 +199,21 @@ export async function geminiGenerateContent(options: GenerateContentOptions): Pr
 
         return text.trim();
       } catch (error) {
+        if (requestTimeout) clearTimeout(requestTimeout);
         const err = error instanceof Error ? error : new Error("Gemini request failed");
+        console.warn("[Gemini] generateContent request failed", {
+          model,
+          errorName: err.name,
+          durationMs: Date.now() - startedAt,
+        });
         lastError = err;
+        if (err.name === "AbortError") {
+          lastError = new Error(`Gemini request timed out for ${model} after 25 seconds`);
+        }
         if (isTransientGeminiError(err.message)) {
           continue;
         }
+        if (err.name === "AbortError") continue;
         throw err;
       }
     }

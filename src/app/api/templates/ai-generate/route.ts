@@ -40,13 +40,15 @@ async function authorizeTenant(token: string, tenantSlug: string) {
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     { auth: { persistSession: false } },
   );
-  const {
-    data: { user },
-  } = await supabase.auth.getUser(token);
+  const sb = createSupabaseWithBearer(token);
+  const [userResult, tenantResult] = await Promise.all([
+    supabase.auth.getUser(token),
+    sb.from("tenants").select("id").eq("slug", tenantSlug).maybeSingle(),
+  ]);
+  const user = userResult.data.user;
   if (!user) return { error: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) };
 
-  const sb = createSupabaseWithBearer(token);
-  const { data: tenant, error: te } = await sb.from("tenants").select("id").eq("slug", tenantSlug).maybeSingle();
+  const { data: tenant, error: te } = tenantResult;
   if (te || !tenant) return { error: NextResponse.json({ error: "Tenant not found" }, { status: 404 }) };
 
   const { data: membership, error: me } = await sb
@@ -120,7 +122,7 @@ export async function POST(req: Request) {
     if ("error" in auth && auth.error) return auth.error;
 
     const plan = await ensureTenantPlan(auth.sb, auth.tenantId);
-    const quota = await getAiQuotaStatus(auth.sb, auth.tenantId);
+    const quota = await getAiQuotaStatus(auth.sb, auth.tenantId, plan);
 
     if (phase === "refine") {
       if (!prompt.trim()) {

@@ -190,8 +190,9 @@ export function getCopilotAccessStatus(plan: TenantPlanRow): CopilotAccessStatus
 export async function getAiQuotaStatus(
   sb: SupabaseClient,
   tenantId: string,
+  knownPlan?: TenantPlanRow,
 ): Promise<AiQuotaStatus> {
-  const plan = await ensureTenantPlan(sb, tenantId);
+  const plan = knownPlan ?? (await ensureTenantPlan(sb, tenantId));
   const { start, end } = monthBoundsUtc();
 
   const { count, error } = await sb

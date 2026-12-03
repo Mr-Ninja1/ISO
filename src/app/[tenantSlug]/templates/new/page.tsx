@@ -1160,7 +1160,10 @@ function NewTemplatePageInner() {
 
   async function withAiRetry<T>(operation: () => Promise<T>, context: "assess" | "generate"): Promise<T> {
     let lastError: unknown;
-    const maxAttempts = 3;
+    // The server already rotates through configured Gemini keys and models.
+    // Keep one whole-request retry for transient failures without multiplying
+    // a slow fallback chain three times.
+    const maxAttempts = 2;
     const progressStartedAt = Date.now();
 
     for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
@@ -1230,7 +1233,7 @@ function NewTemplatePageInner() {
         role: "assistant",
         content: "",
         isTyping: true,
-        progressStage: "assess",
+        progressStage: aiSourceFile ? "assess" : "generate",
         progressStartedAt: Date.now(),
         hasAttachment: Boolean(aiSourceFile),
       },
@@ -1239,33 +1242,41 @@ function NewTemplatePageInner() {
     setGeneratingAi(true);
     setError("");
     try {
-      const assessment = await withAiRetry(() => postAiGenerate(buildAiFormData({ phase: "assess" })), "assess");
+      // Text prompts are already validated locally and can be generated directly.
+      // Keep the separate assessment call for uploaded documents, where it checks
+      // readability and can request clarifications before building the form.
+      if (aiSourceFile) {
+        const assessment = await withAiRetry(
+          () => postAiGenerate(buildAiFormData({ phase: "assess" })),
+          "assess",
+        );
 
-      setAiMessages((prev) => prev.filter((m) => !m.isTyping));
-
-      if (assessment.status === "rejected") {
-        const rejection = [assessment.summary, assessment.suggestion].filter(Boolean).join(" ");
-        setAiMessages((prev) => [
-          ...prev,
-          { id: `rejected-${Date.now()}`, role: "assistant", content: rejection },
-        ]);
-        setError(rejection);
-        return;
-      }
-
-      if (assessment.status === "needs_clarification" && Array.isArray(assessment.questions) && assessment.questions.length) {
-        const questions = assessment.questions as AiClarificationQuestion[];
-        const initialAnswers: Record<string, string> = {};
-        questions.forEach((q) => {
-          if (q.defaultValue) initialAnswers[q.id] = q.defaultValue;
-        });
-        setAiQuestions(questions);
-        setAiAnswers(initialAnswers);
-        const summary = typeof assessment.summary === "string" ? assessment.summary : "";
-        setAiAssessSummary(summary);
         setAiMessages((prev) => prev.filter((m) => !m.isTyping));
-        setAiStep("clarify");
-        return;
+
+        if (assessment.status === "rejected") {
+          const rejection = [assessment.summary, assessment.suggestion].filter(Boolean).join(" ");
+          setAiMessages((prev) => [
+            ...prev,
+            { id: `rejected-${Date.now()}`, role: "assistant", content: rejection },
+          ]);
+          setError(rejection);
+          return;
+        }
+
+        if (assessment.status === "needs_clarification" && Array.isArray(assessment.questions) && assessment.questions.length) {
+          const questions = assessment.questions as AiClarificationQuestion[];
+          const initialAnswers: Record<string, string> = {};
+          questions.forEach((q) => {
+            if (q.defaultValue) initialAnswers[q.id] = q.defaultValue;
+          });
+          setAiQuestions(questions);
+          setAiAnswers(initialAnswers);
+          const summary = typeof assessment.summary === "string" ? assessment.summary : "";
+          setAiAssessSummary(summary);
+          setAiMessages((prev) => prev.filter((m) => !m.isTyping));
+          setAiStep("clarify");
+          return;
+        }
       }
 
       setAiMessages((prev) => [
