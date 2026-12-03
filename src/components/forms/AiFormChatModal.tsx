@@ -32,6 +32,11 @@ export type AiChatMessage = {
   typingLabel?: string;
   /** Multi-stage AI blueprinting UI instead of bounce dots */
   blueprint?: boolean;
+  /** Real request phase for an in-flight AI operation. */
+  progressStage?: "assess" | "generate";
+  progressStartedAt?: number;
+  progressNote?: string;
+  hasAttachment?: boolean;
 };
 
 type Props = {
@@ -66,6 +71,20 @@ function MessageBubble({ message }: { message: AiChatMessage }) {
   const isUser = message.role === "user";
 
   if (message.isTyping) {
+    if (message.progressStage) {
+      return (
+        <div className="flex justify-start">
+          <div className="w-full max-w-[min(100%,28rem)] sm:max-w-[92%]">
+            <AiRequestProgress
+              stage={message.progressStage}
+              startedAt={message.progressStartedAt || Date.now()}
+              note={message.progressNote}
+              hasAttachment={message.hasAttachment}
+            />
+          </div>
+        </div>
+      );
+    }
     if (message.blueprint) {
       return (
         <div className="flex justify-start">
@@ -116,6 +135,77 @@ function MessageBubble({ message }: { message: AiChatMessage }) {
           </div>
         ) : null}
       </div>
+    </div>
+  );
+}
+
+function AiRequestProgress({
+  stage,
+  startedAt,
+  note,
+  hasAttachment,
+}: {
+  stage: "assess" | "generate";
+  startedAt: number;
+  note?: string;
+  hasAttachment?: boolean;
+}) {
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+
+  useEffect(() => {
+    const updateElapsed = () => setElapsedSeconds(Math.max(0, Math.floor((Date.now() - startedAt) / 1000)));
+    updateElapsed();
+    const timer = window.setInterval(updateElapsed, 1000);
+    return () => window.clearInterval(timer);
+  }, [startedAt]);
+
+  const elapsedLabel = elapsedSeconds < 60
+    ? `${elapsedSeconds}s elapsed`
+    : `${Math.floor(elapsedSeconds / 60)}m ${elapsedSeconds % 60}s elapsed`;
+  const isAssessing = stage === "assess";
+  const title = isAssessing ? "Reviewing your request" : "Building your form draft";
+  const detail = isAssessing
+    ? hasAttachment
+      ? "Gemini is reviewing your instructions and attached document for form details."
+      : "Gemini is checking your instructions and looking for any missing details."
+    : "Gemini is generating the form structure and fields for the builder.";
+  const takingLonger = elapsedSeconds >= 20;
+
+  return (
+    <div
+      className="overflow-hidden rounded-2xl border border-[color-mix(in_srgb,var(--hse-teal)_28%,transparent)] bg-[color-mix(in_srgb,var(--hse-teal)_6%,white)] shadow-sm"
+      role="status"
+      aria-live="polite"
+      aria-busy="true"
+    >
+      <div className="flex items-start gap-3 px-4 py-3">
+        <div className="relative mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--hse-teal)] text-white">
+          <Loader2 className="h-4 w-4 animate-spin" />
+          <span className="absolute inset-0 animate-ping rounded-xl bg-[var(--hse-teal)] opacity-20" />
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+            <div className="text-xs font-semibold text-foreground">{title}</div>
+            <div className="text-[10px] tabular-nums text-foreground/45">{elapsedLabel}</div>
+          </div>
+          <p className="mt-1 text-[11px] leading-relaxed text-foreground/60">{detail}</p>
+          {note ? <p className="mt-2 text-[11px] font-medium text-[var(--hse-teal)]">{note}</p> : null}
+          {takingLonger ? (
+            <p className="mt-2 text-[11px] leading-relaxed text-foreground/65">
+              Gemini is taking longer than usual. The request is still active; larger forms or attachments can take more time.
+            </p>
+          ) : null}
+        </div>
+      </div>
+      <div className="h-1 overflow-hidden bg-[color-mix(in_srgb,var(--hse-teal)_12%,transparent)]">
+        <div className="h-full w-1/3 animate-[ai-progress-slide_1.5s_ease-in-out_infinite] rounded-full bg-[var(--hse-teal)]" />
+      </div>
+      <style jsx>{`
+        @keyframes ai-progress-slide {
+          0% { transform: translateX(-110%); }
+          100% { transform: translateX(330%); }
+        }
+      `}</style>
     </div>
   );
 }

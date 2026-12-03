@@ -1161,6 +1161,7 @@ function NewTemplatePageInner() {
   async function withAiRetry<T>(operation: () => Promise<T>, context: "assess" | "generate"): Promise<T> {
     let lastError: unknown;
     const maxAttempts = 3;
+    const progressStartedAt = Date.now();
 
     for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
       try {
@@ -1179,10 +1180,20 @@ function NewTemplatePageInner() {
           {
             id: `retry-${Date.now()}-${attempt}`,
             role: "assistant",
-            content: `The model is busy right now. Retrying automatically in ${Math.ceil(waitMs / 1000)}s (${context === "assess" ? "checking the form" : "building the form"})…`,
+            content: "",
+            isTyping: true,
+            progressStage: context,
+            progressStartedAt,
+            progressNote: `Temporary service delay. Retry ${attempt + 2} of ${maxAttempts} starts in ${Math.ceil(waitMs / 1000)}s…`,
+            hasAttachment: Boolean(aiSourceFile),
           },
         ]);
         await new Promise((resolve) => window.setTimeout(resolve, waitMs));
+        setAiMessages((prev) => prev.map((message) =>
+          message.isTyping && message.progressStage === context
+            ? { ...message, progressNote: "Retrying with Gemini now." }
+            : message,
+        ));
       }
     }
 
@@ -1214,7 +1225,15 @@ function NewTemplatePageInner() {
         content: displayContent,
         attachmentName: aiSourceFile?.name,
       },
-      { id: "typing", role: "assistant", content: "", isTyping: true, typingLabel: "Checking…" },
+      {
+        id: "typing",
+        role: "assistant",
+        content: "",
+        isTyping: true,
+        progressStage: "assess",
+        progressStartedAt: Date.now(),
+        hasAttachment: Boolean(aiSourceFile),
+      },
     ]);
 
     setGeneratingAi(true);
@@ -1251,14 +1270,15 @@ function NewTemplatePageInner() {
 
       setAiMessages((prev) => [
         ...prev,
-        { id: `ready-${Date.now()}`, role: "assistant", content: "Ready — blueprinting your form draft…" },
+        { id: `ready-${Date.now()}`, role: "assistant", content: "Request understood — now creating the form structure and fields." },
         {
           id: "typing",
           role: "assistant",
           content: "",
           isTyping: true,
-          blueprint: true,
-          typingLabel: "AI blueprinting",
+          progressStage: "generate",
+          progressStartedAt: Date.now(),
+          hasAttachment: Boolean(aiSourceFile),
         },
       ]);
 
@@ -1323,8 +1343,9 @@ function NewTemplatePageInner() {
         role: "assistant",
         content: "",
         isTyping: true,
-        blueprint: true,
-        typingLabel: "AI blueprinting",
+        progressStage: "generate",
+        progressStartedAt: Date.now(),
+        hasAttachment: Boolean(aiSourceFile),
       },
     ]);
 
