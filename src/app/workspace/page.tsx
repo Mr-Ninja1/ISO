@@ -39,7 +39,7 @@ import { WorkspaceSeedModal } from "@/components/WorkspaceSeedModal";
 import { WorkspaceTourModal } from "@/components/WorkspaceTourModal";
 import { FeatureSyncNotice } from "@/components/FeatureSyncNotice";
 import {
-  isAuditTemplateCacheFreshAsync,
+  primeAuditTemplateCache,
   readAuditTemplateCache,
   readAuditTemplateCacheAsync,
   writeAuditTemplateCache,
@@ -1147,8 +1147,8 @@ function WorkspacePageInner() {
 
     const request = (async () => {
       // Signup's bulk download stores schemas in IndexedDB, not localStorage.
-      // Respect that durable cache so hover prefetch does not download the same form again.
-      if (await isAuditTemplateCacheFreshAsync(tenantSlug, templateId)) return;
+      // Warm that cache first so hovering/tapping doesn't download the same form again.
+      if (await primeAuditTemplateCache(tenantSlug, templateId)) return;
 
       const url = new URL(apiUrl("/api/audit/template"));
       url.searchParams.set("tenantSlug", tenantSlug);
@@ -3673,6 +3673,7 @@ function WorkspacePageInner() {
                                   }
                                 }}
                                 onTouchStart={() => {
+                                  void primeAuditTemplateCache(tenant.slug, t.id);
                                   if (!isCapacitorNativeApp() && !isAppOffline()) {
                                     router.prefetch(tenantRouteHref(tenant.slug, "audits/new", { templateId: t.id }));
                                   }
@@ -3794,6 +3795,7 @@ function WorkspacePageInner() {
                         }
                       }}
                       onTouchStart={() => {
+                        void primeAuditTemplateCache(tenant.slug, t.id);
                         if (!isCapacitorNativeApp() && !isAppOffline()) {
                           router.prefetch(tenantRouteHref(tenant.slug, "audits/new", { templateId: t.id }));
                         }

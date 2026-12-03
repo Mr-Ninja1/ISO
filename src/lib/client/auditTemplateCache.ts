@@ -25,6 +25,19 @@ type CacheEnvelope = {
 const TEMPLATE_CACHE_TTL_MS = 30 * 60 * 1000;
 const LOCAL_TEMPLATE_CACHE_MAX_CHARS = 96 * 1024;
 const parsedCache = new Map<string, { raw: string; data: AuditTemplatePayload }>();
+const hotCache = new Map<string, AuditTemplatePayload>();
+const primeRequests = new Map<string, Promise<AuditTemplatePayload | null>>();
+const HOT_CACHE_LIMIT = 4;
+
+function rememberHotTemplate(key: string, data: AuditTemplatePayload) {
+  hotCache.delete(key);
+  hotCache.set(key, data);
+  while (hotCache.size > HOT_CACHE_LIMIT) {
+    const oldestKey = hotCache.keys().next().value;
+    if (typeof oldestKey !== "string") break;
+    hotCache.delete(oldestKey);
+  }
+}
 
 export function auditTemplateCacheKey(tenantSlug: string, templateId: string) {
   return `audit-template-cache:v1:${tenantSlug}:${templateId}`;
@@ -66,6 +79,11 @@ export async function isAuditTemplateCacheFreshAsync(tenantSlug: string, templat
 
 export function readAuditTemplateCache(tenantSlug: string, templateId: string): AuditTemplatePayload | null {
   const key = auditTemplateCacheKey(tenantSlug, templateId);
+  const hot = hotCache.get(key);
+  if (hot) {
+    rememberHotTemplate(key, hot);
+    return hot;
+  }
   try {
     const raw = localStorage.getItem(key);
     if (!raw) {
@@ -83,6 +101,7 @@ export function readAuditTemplateCache(tenantSlug: string, templateId: string): 
     // Stale-while-revalidate: return cached payload immediately to keep open latency low.
     // Callers can check freshness via isAuditTemplateCacheFresh and revalidate in background.
     parsedCache.set(key, { raw, data: parsed.data });
+    rememberHotTemplate(key, parsed.data);
     return parsed.data;
   } catch {
     return null;
@@ -92,6 +111,7 @@ export function readAuditTemplateCache(tenantSlug: string, templateId: string): 
 export function removeAuditTemplateLocalCache(tenantSlug: string, templateId: string) {
   const key = auditTemplateCacheKey(tenantSlug, templateId);
   parsedCache.delete(key);
+  hotCache.delete(key);
   try {
     localStorage.removeItem(key);
   } catch {
@@ -118,7 +138,31 @@ export async function readAuditTemplateCacheAsync(tenantSlug: string, templateId
   }
 }
 
+/** Warm a small in-memory LRU from IndexedDB before a form route opens. */
+export function primeAuditTemplateCache(
+  tenantSlug: string,
+  templateId: string,
+): Promise<AuditTemplatePayload | null> {
+  const cached = readAuditTemplateCache(tenantSlug, templateId);
+  if (cached) return Promise.resolve(cached);
+
+  const key = auditTemplateCacheKey(tenantSlug, templateId);
+  const existing = primeRequests.get(key);
+  if (existing) return existing;
+
+  const request = readAuditTemplateCacheAsync(tenantSlug, templateId).then((data) => {
+    if (data) rememberHotTemplate(key, data);
+    return data;
+  });
+  primeRequests.set(key, request);
+  void request.finally(() => {
+    if (primeRequests.get(key) === request) primeRequests.delete(key);
+  }).catch(() => {});
+  return request;
+}
+
 export function writeAuditTemplateCache(tenantSlug: string, templateId: string, data: AuditTemplatePayload) {
+  rememberHotTemplate(auditTemplateCacheKey(tenantSlug, templateId), data);
   try {
     const payload: CacheEnvelope = { ts: Date.now(), data };
     const key = auditTemplateCacheKey(tenantSlug, templateId);

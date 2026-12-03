@@ -8,8 +8,8 @@ import { FormRenderer } from "@/components/forms/FormRenderer";
 import {
   type AuditTemplatePayload,
   isAuditTemplateCacheFreshAsync,
+  primeAuditTemplateCache,
   readAuditTemplateCache,
-  readAuditTemplateCacheAsync,
   writeAuditTemplateCache,
   writeAuditTemplateCacheDurable,
 } from "@/lib/client/auditTemplateCache";
@@ -60,7 +60,7 @@ export function AuditRunClient({
     }
 
     (async () => {
-      const fromDb = await readAuditTemplateCacheAsync(activeTenantSlug, templateId);
+      const fromDb = await primeAuditTemplateCache(activeTenantSlug, templateId);
       if (!alive) return;
       if (fromDb) {
         setData(fromDb);
