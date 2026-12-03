@@ -113,6 +113,10 @@ import {
   type DueReminderDetail,
 } from "@/lib/client/dueReminderNotify";
 
+// Give Next's in-app route transition time to resolve before forcing a full reload.
+// A short fallback here can interrupt a slow but healthy navigation on the web.
+const SOFT_NAV_FALLBACK_MS = 8_000;
+
 type TenantSummary = {
   id: string;
   name: string;
@@ -999,7 +1003,7 @@ function WorkspacePageInner() {
         if (outboundNavEpochRef.current !== navEpoch) return;
         if (!isLiveOnWorkspacePath()) return;
         hardNavigate(href);
-      }, 1400);
+      }, SOFT_NAV_FALLBACK_MS);
     }
   }
 
@@ -1470,7 +1474,7 @@ function WorkspacePageInner() {
       if (outboundNavEpochRef.current !== navEpoch) return;
       if (!isLiveOnWorkspacePath()) return;
       hardNavigate(href);
-    }, 1400);
+    }, SOFT_NAV_FALLBACK_MS);
   }
 
   function handleCreateCustomForm(selectedCategoryId: string | null) {
@@ -1487,7 +1491,7 @@ function WorkspacePageInner() {
       if (outboundNavEpochRef.current !== navEpoch) return;
       if (!isLiveOnWorkspacePath()) return;
       hardNavigate(href);
-    }, 1400);
+    }, SOFT_NAV_FALLBACK_MS);
   }
 
   async function loadAssignableStaffOptions() {
@@ -3179,7 +3183,7 @@ function WorkspacePageInner() {
                               if (outboundNavEpochRef.current !== navEpoch) return;
                               if (!isLiveOnWorkspacePath()) return;
                               hardNavigate(href);
-                            }, 1400);
+                            }, SOFT_NAV_FALLBACK_MS);
                           }}
                         >
                           <Plus className="h-4 w-4" />
@@ -3911,7 +3915,7 @@ function WorkspacePageInner() {
                                       if (outboundNavEpochRef.current !== navEpoch) return;
                                       if (!isLiveOnWorkspacePath()) return;
                                       hardNavigate(href);
-                                    }, 1400);
+                                    }, SOFT_NAV_FALLBACK_MS);
                                   }}
                                 >
                                   Edit form structure
