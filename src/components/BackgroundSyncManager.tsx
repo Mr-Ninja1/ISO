@@ -83,6 +83,7 @@ export function BackgroundSyncManager() {
 
   useEffect(() => {
     let cancelled = false;
+    const showNativeSyncStatus = isCapacitorNativeApp();
 
     const updateOnline = () => setOnline(!isAppOffline());
     const refreshPending = () => {
@@ -92,22 +93,28 @@ export function BackgroundSyncManager() {
     };
 
     updateOnline();
-    refreshPending();
+    if (showNativeSyncStatus) refreshPending();
 
     window.addEventListener("online", updateOnline);
     window.addEventListener("offline", updateOnline);
     window.addEventListener(OFFLINE_MODE_CHANGED_EVENT, updateOnline);
-    window.addEventListener(AUDIT_OUTBOX_CHANGED_EVENT, refreshPending);
+    if (showNativeSyncStatus) {
+      window.addEventListener(AUDIT_OUTBOX_CHANGED_EVENT, refreshPending);
+    }
 
-    const poll = window.setInterval(refreshPending, 8_000);
+    // This status chip is native-only. Avoid repeatedly parsing the local offline
+    // submission queue on web, where the count is never displayed.
+    const poll = showNativeSyncStatus ? window.setInterval(refreshPending, 8_000) : null;
 
     return () => {
       cancelled = true;
       window.removeEventListener("online", updateOnline);
       window.removeEventListener("offline", updateOnline);
       window.removeEventListener(OFFLINE_MODE_CHANGED_EVENT, updateOnline);
-      window.removeEventListener(AUDIT_OUTBOX_CHANGED_EVENT, refreshPending);
-      window.clearInterval(poll);
+      if (showNativeSyncStatus) {
+        window.removeEventListener(AUDIT_OUTBOX_CHANGED_EVENT, refreshPending);
+      }
+      if (poll !== null) window.clearInterval(poll);
     };
   }, []);
 
