@@ -1280,7 +1280,7 @@ function NewTemplatePageInner() {
       }
 
       setAiMessages((prev) => [
-        ...prev,
+        ...prev.filter((m) => !m.isTyping),
         { id: `ready-${Date.now()}`, role: "assistant", content: "Request understood — now creating the form structure and fields." },
         {
           id: "typing",
