@@ -1653,6 +1653,10 @@ function NewTemplatePageInner() {
                 onChooseAi={() => void openAiGenerateModal()}
                 onChooseManual={() => openManualBuilderMode(false)}
               />
+            ) : showAiCompleteModal ? (
+              <div className="rounded-xl border border-foreground/10 bg-background px-4 py-6 text-center text-sm text-foreground/60">
+                Your draft is ready. Open it to load the form editor.
+              </div>
             ) : (
               <FormBuilder
                 onChangeSections={handleBuilderSectionsChange}
