@@ -1027,6 +1027,12 @@ function WorkspacePageInner() {
     setWorkspaceTourOpen(false);
   }
 
+  function openFirstFormBuilderFromTour() {
+    markWorkspaceTourSeen();
+    setWorkspaceTourOpen(false);
+    handleCreateCustomForm(null);
+  }
+
   function clearTenantLocalCache(options?: { showToast?: boolean }) {
     if (!tenantSlug) return;
 
@@ -2869,12 +2875,11 @@ function WorkspacePageInner() {
     ? (workspace.capabilities?.canManageStaff ??
       (workspaceRoleForTour === "ADMIN" || workspaceRoleForTour === "MANAGER"))
     : false;
-  const categoryCountForTour = workspace?.categories.length ?? 0;
   const templateCountForTour = workspace?.templates.length ?? 0;
 
   useEffect(() => {
     if (!workspace) return;
-    if (categoryCountForTour > 0 || templateCountForTour > 0) return;
+    if (templateCountForTour > 0) return;
     if (!(canManageCategoriesForTour || canCreateFormsForTour || canStaffManageForTour)) return;
 
     try {
@@ -2886,7 +2891,6 @@ function WorkspacePageInner() {
     setWorkspaceTourOpen(true);
   }, [
     workspace,
-    categoryCountForTour,
     templateCountForTour,
     canManageCategoriesForTour,
     canCreateFormsForTour,
@@ -3999,7 +4003,7 @@ function WorkspacePageInner() {
       <WorkspaceTourModal
         open={workspaceTourOpen}
         onClose={dismissWorkspaceTour}
-        onStartSetup={openWorkspaceSeedFromTour}
+        onCreateFirstForm={openFirstFormBuilderFromTour}
       />
 
       {workspace ? (
