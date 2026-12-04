@@ -76,6 +76,14 @@ export default function Home() {
           <div className="rounded-2xl border border-white/70 bg-white/55 p-4"><p className="text-sm font-semibold">Try it like your team would</p><p className="mt-1 text-xs leading-5 text-slate-600">Fill in a form and see the submission appear instantly in the demo.</p></div>
           <div className="rounded-2xl border border-white/70 bg-white/55 p-4"><p className="text-sm font-semibold">Start with My forms</p><p className="mt-1 text-xs leading-5 text-slate-600">Keep everything together, then add categories when the library grows.</p></div>
         </section>
+
+        <footer className="mx-auto mt-10 flex max-w-6xl flex-col gap-3 border-t border-slate-200/80 pt-5 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between">
+          <p>ISO Grid — tools for inspections, forms, and compliance workflows.</p>
+          <nav aria-label="Legal" className="flex gap-5">
+            <Link href="/policy" className="font-medium text-emerald-900 underline">Privacy Policy</Link>
+            <Link href="/terms" className="font-medium text-emerald-900 underline">Terms of Service</Link>
+          </nav>
+        </footer>
       </div>
     </main>
   );
