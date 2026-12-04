@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { SupportContactOptions } from "@/components/SupportContactOptions";
 
 type Props = {
   eyebrow: string;
@@ -102,6 +103,7 @@ export function AuthPageShell({
                 {footerLabel}
               </Link>
             </p>
+            <SupportContactOptions className="mt-4 border-t border-[color-mix(in_srgb,var(--hse-teal)_12%,transparent)] pt-3" />
           </div>
         </section>
       </div>

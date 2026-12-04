@@ -12,7 +12,6 @@ import { GoogleSignInOption } from "@/components/GoogleSignInOption";
 import { resolvePostLoginRoute } from "@/lib/client/postLoginRouting";
 import { hardNavigate } from "@/lib/client/appEntryNavigation";
 import { isCapacitorNativeApp } from "@/lib/capacitor/runtime";
-import { SupportContactOptions } from "@/components/SupportContactOptions";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -172,7 +171,6 @@ export default function LoginPage() {
           New to ISO Grid? Try the demo workspace first
         </Link>
       </form>
-      <SupportContactOptions className="mt-5" />
     </AuthPageShell>
   );
 }
