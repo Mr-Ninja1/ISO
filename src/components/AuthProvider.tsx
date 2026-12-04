@@ -14,6 +14,7 @@ import {
 } from "@/lib/auth";
 import { apiUrl } from "@/lib/client/apiBase";
 import { isCapacitorNativeApp } from "@/lib/capacitor/runtime";
+import { signInWithGoogleNative } from "@/lib/client/nativeGoogleSignIn";
 import { setAuthHydrating } from "@/lib/client/nativeStartupGate";
 
 type AuthContextType = {
@@ -26,7 +27,7 @@ type AuthContextType = {
     options?: { emailRedirectTo?: string }
   ) => Promise<{ userId: string | null }>;
   signIn: (email: string, password: string) => Promise<{ session: Session; user: { id: string; email: string } }>;
-  signInWithGoogle: (redirectTo: string) => Promise<void>;
+  signInWithGoogle: (redirectTo: string) => Promise<{ session: Session; user: { id: string; email: string } } | null>;
   signOut: () => Promise<void>;
 };
 
@@ -299,13 +300,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signInWithGoogle = useCallback(
     async (redirectTo: string) => {
+      if (isCapacitorNativeApp()) {
+        const nativeSession = await signInWithGoogleNative(supabase);
+        return applySignedInSession(nativeSession, {
+          id: nativeSession.user.id,
+          email: nativeSession.user.email || "",
+        });
+      }
+
       const { error } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: { redirectTo },
       });
       if (error) throw error;
+      return null;
     },
-    [supabase]
+    [applySignedInSession, supabase]
   );
 
   const signOut = useCallback(async () => {

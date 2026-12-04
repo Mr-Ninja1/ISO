@@ -1,33 +1,34 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Loader2 } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
 import { googleAuthCallbackRedirectUrl } from "@/lib/authRedirectUrls";
-import { isCapacitorNativeApp } from "@/lib/capacitor/runtime";
+import { hardNavigate } from "@/lib/client/appEntryNavigation";
+import { resolvePostLoginRoute } from "@/lib/client/postLoginRouting";
 
 export function GoogleSignInOption({ disabled = false }: { disabled?: boolean }) {
   const { signInWithGoogle } = useAuth();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [nativeApp, setNativeApp] = useState(false);
-
-  useEffect(() => {
-    setNativeApp(isCapacitorNativeApp());
-  }, []);
-
   async function handleGoogleSignIn() {
     setError("");
     setLoading(true);
     try {
-      await signInWithGoogle(googleAuthCallbackRedirectUrl());
+      const result = await signInWithGoogle(googleAuthCallbackRedirectUrl());
+      if (result) {
+        const destination = await resolvePostLoginRoute(
+          result.session.access_token,
+          result.user.email,
+          result.user.id
+        );
+        hardNavigate(destination.path);
+      }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Google sign-in could not be started.");
       setLoading(false);
     }
   }
-
-  if (nativeApp) return null;
 
   return (
     <div className="space-y-3">
