@@ -8,6 +8,7 @@ import { useAuth } from "@/components/AuthProvider";
 import { AuthPageShell } from "@/components/AuthPageShell";
 import { AuthHsePlatformBadge } from "@/components/AuthHsePlatformBadge";
 import { MobileAppInstallBanner } from "@/components/MobileAppInstallBanner";
+import { GoogleSignInOption } from "@/components/GoogleSignInOption";
 import { resolvePostLoginRoute } from "@/lib/client/postLoginRouting";
 import { hardNavigate } from "@/lib/client/appEntryNavigation";
 import { isCapacitorNativeApp } from "@/lib/capacitor/runtime";
@@ -149,6 +150,8 @@ export default function LoginPage() {
           {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
           {loading ? "Signing in…" : "Sign in"}
         </button>
+
+        <GoogleSignInOption disabled={loading} />
 
         <div className="flex items-center justify-between gap-3 text-sm">
           <Link

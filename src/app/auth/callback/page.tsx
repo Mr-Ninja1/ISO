@@ -1,0 +1,88 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { Loader2 } from "lucide-react";
+import { AuthPageShell } from "@/components/AuthPageShell";
+import { useAuth } from "@/components/AuthProvider";
+import { hardNavigate } from "@/lib/client/appEntryNavigation";
+import { resolvePostLoginRoute } from "@/lib/client/postLoginRouting";
+import { isCapacitorNativeApp } from "@/lib/capacitor/runtime";
+import { useRouter } from "next/navigation";
+
+export default function GoogleAuthCallbackPage() {
+  const router = useRouter();
+  const { loading, session } = useAuth();
+  const [error, setError] = useState("");
+  const handledSessionRef = useRef<string | null>(null);
+  const accessToken = session?.access_token || "";
+  const userId = session?.user?.id || "";
+  const email = session?.user?.email || "";
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const oauthError = params.get("error_description") || params.get("error");
+    if (oauthError) {
+      setError(oauthError.replace(/[_+]/g, " "));
+      return;
+    }
+
+    if (loading) return;
+    if (!accessToken || !userId) {
+      setError("Google sign-in did not return an account. Please try again.");
+      return;
+    }
+    if (handledSessionRef.current === accessToken) return;
+    handledSessionRef.current = accessToken;
+    setError("");
+
+    let cancelled = false;
+    (async () => {
+      try {
+        const route = await resolvePostLoginRoute(
+          accessToken,
+          email,
+          userId,
+        );
+        if (cancelled) return;
+        if (isCapacitorNativeApp()) {
+          hardNavigate(route.path);
+        } else {
+          router.replace(route.path);
+        }
+      } catch (err: unknown) {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : "Could not open your workspace.");
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [accessToken, email, loading, router, userId]);
+
+  return (
+    <AuthPageShell
+      eyebrow="ISO Grid"
+      title={error ? "Google sign-in was not completed" : "Signing you in"}
+      subtitle="Finishing your secure account sign-in."
+      formTitle="Google sign-in"
+      formSubtitle="Returning to ISO Grid"
+    >
+      {error ? (
+        <div className="space-y-4">
+          <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</p>
+          <Link href="/login" className="ws-btn-primary inline-flex h-11 w-full items-center justify-center px-4 text-sm">
+            Back to sign in
+          </Link>
+        </div>
+      ) : (
+        <div className="flex flex-col items-center gap-3 py-8 text-center text-sm text-[var(--accent-soft)]" role="status" aria-live="polite">
+          <Loader2 className="h-8 w-8 animate-spin text-[var(--hse-teal)]" aria-hidden="true" />
+          <p>{loading ? "Checking your Google account…" : "Opening your workspace…"}</p>
+        </div>
+      )}
+    </AuthPageShell>
+  );
+}

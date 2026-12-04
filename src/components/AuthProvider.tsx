@@ -26,6 +26,7 @@ type AuthContextType = {
     options?: { emailRedirectTo?: string }
   ) => Promise<{ userId: string | null }>;
   signIn: (email: string, password: string) => Promise<{ session: Session; user: { id: string; email: string } }>;
+  signInWithGoogle: (redirectTo: string) => Promise<void>;
   signOut: () => Promise<void>;
 };
 
@@ -296,6 +297,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [applySignedInSession, supabase]
   );
 
+  const signInWithGoogle = useCallback(
+    async (redirectTo: string) => {
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo },
+      });
+      if (error) throw error;
+    },
+    [supabase]
+  );
+
   const signOut = useCallback(async () => {
     try {
       const { error } = await supabase.auth.signOut();
@@ -316,8 +328,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [supabase]);
 
   const value = useMemo(
-    () => ({ session, user, loading, signUp, signIn, signOut }),
-    [session, user, loading, signUp, signIn, signOut]
+    () => ({ session, user, loading, signUp, signIn, signInWithGoogle, signOut }),
+    [session, user, loading, signUp, signIn, signInWithGoogle, signOut]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

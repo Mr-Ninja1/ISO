@@ -13,3 +13,7 @@ export function emailVerificationRedirectUrl(): string {
 export function passwordResetRedirectUrl(): string {
   return `${authSiteOrigin()}/reset-password`;
 }
+
+export function googleAuthCallbackRedirectUrl(): string {
+  return `${authSiteOrigin()}/auth/callback`;
+}

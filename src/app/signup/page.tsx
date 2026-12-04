@@ -6,6 +6,7 @@ import Link from "next/link";
 import { Loader2 } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
 import { AuthPageShell } from "@/components/AuthPageShell";
+import { GoogleSignInOption } from "@/components/GoogleSignInOption";
 import { apiUrl } from "@/lib/client/apiBase";
 import { emailVerificationRedirectUrl } from "@/lib/authRedirectUrls";
 
@@ -133,6 +134,7 @@ export default function SignUpPage() {
           {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
           {loading ? "Creating account…" : "Create account"}
         </button>
+        <GoogleSignInOption disabled={loading} />
         <Link href="/demo" className="inline-flex h-11 w-full items-center justify-center rounded-xl border border-[color-mix(in_srgb,var(--hse-teal)_20%,transparent)] bg-white text-sm font-semibold text-[var(--hse-teal)] transition hover:bg-emerald-50">
           New to ISO Grid? Try the demo workspace first
         </Link>

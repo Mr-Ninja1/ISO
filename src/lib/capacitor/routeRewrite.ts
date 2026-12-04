@@ -17,6 +17,7 @@ const RESERVED_SEGMENTS = new Set([
   "forgot-password",
   "reset-password",
   "verify-email",
+  "auth",
   "manifest.webmanifest",
 ]);
 
