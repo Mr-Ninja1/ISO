@@ -10,7 +10,7 @@ import { resolvePostLoginRoute } from "@/lib/client/postLoginRouting";
 import { isCapacitorNativeApp } from "@/lib/capacitor/runtime";
 import { useRouter } from "next/navigation";
 
-export default function GoogleAuthCallbackPage() {
+export default function GoogleAuthCompletePage() {
   const router = useRouter();
   const { loading, session } = useAuth();
   const [error, setError] = useState("");
@@ -20,16 +20,9 @@ export default function GoogleAuthCallbackPage() {
   const email = session?.user?.email || "";
 
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const oauthError = params.get("error_description") || params.get("error");
-    if (oauthError) {
-      setError(oauthError.replace(/[_+]/g, " "));
-      return;
-    }
-
     if (loading) return;
     if (!accessToken || !userId) {
-      setError("Google sign-in did not return an account. Please try again.");
+      setError("Google sign-in completed, but ISO Grid could not load your account session. Please try again.");
       return;
     }
     if (handledSessionRef.current === accessToken) return;
@@ -39,11 +32,7 @@ export default function GoogleAuthCallbackPage() {
     let cancelled = false;
     (async () => {
       try {
-        const route = await resolvePostLoginRoute(
-          accessToken,
-          email,
-          userId,
-        );
+        const route = await resolvePostLoginRoute(accessToken, email, userId);
         if (cancelled) return;
         if (isCapacitorNativeApp()) {
           hardNavigate(route.path);
