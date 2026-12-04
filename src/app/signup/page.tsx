@@ -9,6 +9,7 @@ import { AuthPageShell } from "@/components/AuthPageShell";
 import { GoogleSignInOption } from "@/components/GoogleSignInOption";
 import { apiUrl } from "@/lib/client/apiBase";
 import { emailVerificationRedirectUrl } from "@/lib/authRedirectUrls";
+import { SupportContactOptions } from "@/components/SupportContactOptions";
 
 export default function SignUpPage() {
   const router = useRouter();
@@ -139,6 +140,7 @@ export default function SignUpPage() {
           New to ISO Grid? Try the demo workspace first
         </Link>
       </form>
+      <SupportContactOptions className="mt-5" />
     </AuthPageShell>
   );
 }

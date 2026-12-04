@@ -8,6 +8,7 @@ import { useAuth } from "@/components/AuthProvider";
 import { WorkspaceLoadingShell } from "@/components/WorkspaceLoadingShell";
 import { isCapacitorNativeApp } from "@/lib/capacitor/runtime";
 import { resolveWorkspaceUrlWithLastTenant } from "@/lib/client/appEntryNavigation";
+import { SupportContactOptions } from "@/components/SupportContactOptions";
 
 export default function Home() {
   const router = useRouter();
@@ -83,6 +84,7 @@ export default function Home() {
             <Link href="/policy" className="font-medium text-emerald-900 underline">Privacy Policy</Link>
             <Link href="/terms" className="font-medium text-emerald-900 underline">Terms of Service</Link>
           </nav>
+          <SupportContactOptions />
         </footer>
       </div>
     </main>
