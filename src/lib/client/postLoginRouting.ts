@@ -26,6 +26,15 @@ function isNetworkFetchError(error: unknown) {
   return /failed to fetch|networkerror|network request failed|load failed/i.test(message);
 }
 
+function clearTenantSessionHints() {
+  try {
+    localStorage.removeItem("lastTenantSlug");
+    localStorage.removeItem("active-staff-profile:v1");
+  } catch {
+    // ignore storage errors
+  }
+}
+
 async function verifyStaffSession(accessToken: string, fallbackEmail: string, userId: string | null) {
   const verifyRes = await fetch(apiUrl("/api/staff/verify-pin"), {
     method: "POST",
@@ -83,7 +92,8 @@ async function resolvePostLoginRouteNative(
     return { path: `/workspace?tenantSlug=${encodeURIComponent(tenantSlug)}` };
   }
 
-  return { path: "/workspace" };
+  clearTenantSessionHints();
+  return { path: "/onboarding" };
 }
 
 export async function resolvePostLoginRoute(
@@ -118,7 +128,8 @@ export async function resolvePostLoginRoute(
       return { path: `/workspace?tenantSlug=${encodeURIComponent(tenantSlug)}` };
     }
 
-    return { path: "/workspace" };
+    clearTenantSessionHints();
+    return { path: "/onboarding" };
   } catch (error) {
     if (!isNetworkFetchError(error)) throw error;
 
