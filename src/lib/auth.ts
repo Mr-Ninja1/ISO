@@ -214,6 +214,8 @@ export function browserSupabaseAuthStorageKey(): string {
 export function createClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
   const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
+  const isOAuthCallback =
+    typeof window !== "undefined" && window.location.pathname === "/auth/callback";
 
   if (typeof window !== "undefined") {
     try {
@@ -227,7 +229,7 @@ export function createClient() {
           auth: {
             persistSession: true,
             autoRefreshToken: true,
-            detectSessionInUrl: true,
+            detectSessionInUrl: !isOAuthCallback,
             storage: authStorageAdapter(storageKey),
             storageKey,
             flowType: "pkce",
@@ -243,7 +245,7 @@ export function createClient() {
     auth: {
       persistSession: true,
       autoRefreshToken: true,
-      detectSessionInUrl: true,
+      detectSessionInUrl: !isOAuthCallback,
     },
   });
 }

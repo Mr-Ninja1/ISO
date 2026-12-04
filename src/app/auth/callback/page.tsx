@@ -1,55 +1,62 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Loader2 } from "lucide-react";
 import { AuthPageShell } from "@/components/AuthPageShell";
 import { useAuth } from "@/components/AuthProvider";
+import { createClient } from "@/lib/auth";
 import { hardNavigate } from "@/lib/client/appEntryNavigation";
 import { resolvePostLoginRoute } from "@/lib/client/postLoginRouting";
 import { isCapacitorNativeApp } from "@/lib/capacitor/runtime";
 import { useRouter } from "next/navigation";
 
-export default function GoogleAuthCompletePage() {
+export default function GoogleAuthCallbackPage() {
   const router = useRouter();
-  const { loading, session } = useAuth();
+  const { loading } = useAuth();
+  const supabase = useMemo(() => createClient(), []);
   const [error, setError] = useState("");
-  const handledSessionRef = useRef<string | null>(null);
-  const accessToken = session?.access_token || "";
-  const userId = session?.user?.id || "";
-  const email = session?.user?.email || "";
+  const handledCodeRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (loading) return;
-    if (!accessToken || !userId) {
-      setError("Google sign-in completed, but ISO Grid could not load your account session. Please try again.");
+    const params = new URLSearchParams(window.location.search);
+    const oauthError = params.get("error_description") || params.get("error");
+    if (oauthError) {
+      setError("Google sign-in was cancelled or could not be completed. Please try again.");
       return;
     }
-    if (handledSessionRef.current === accessToken) return;
-    handledSessionRef.current = accessToken;
-    setError("");
 
-    let cancelled = false;
-    (async () => {
+    const code = params.get("code");
+    if (!code) {
+      setError("Google did not return an authorization code. Please start sign-in again.");
+      return;
+    }
+    if (handledCodeRef.current === code) return;
+    handledCodeRef.current = code;
+
+    void (async () => {
+      const { data, error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
+      if (exchangeError || !data.session?.user) {
+        setError("Google returned to ISO Grid, but the account session could not be completed. Please try again.");
+        return;
+      }
+
       try {
-        const route = await resolvePostLoginRoute(accessToken, email, userId);
-        if (cancelled) return;
+        const route = await resolvePostLoginRoute(
+          data.session.access_token,
+          data.session.user.email || "",
+          data.session.user.id,
+        );
         if (isCapacitorNativeApp()) {
           hardNavigate(route.path);
         } else {
           router.replace(route.path);
         }
       } catch (err: unknown) {
-        if (!cancelled) {
-          setError(err instanceof Error ? err.message : "Could not open your workspace.");
-        }
+        setError(err instanceof Error ? err.message : "Could not open your workspace.");
       }
     })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [accessToken, email, loading, router, userId]);
+  }, [router, supabase]);
 
   return (
     <AuthPageShell
