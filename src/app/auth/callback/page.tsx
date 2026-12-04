@@ -69,6 +69,9 @@ export default function GoogleAuthCallbackPage() {
       subtitle="Finishing your secure account sign-in."
       formTitle="Google sign-in"
       formSubtitle="Returning to ISO Grid"
+      footerText="Having trouble?"
+      footerHref="/login"
+      footerLabel="Back to sign in"
     >
       {error ? (
         <div className="space-y-4">
