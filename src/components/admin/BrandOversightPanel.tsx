@@ -164,7 +164,7 @@ export function BrandOversightPanel({
 
     const parts: string[] = [];
     if (options.resetFormAiUsage) parts.push("form AI credits for all brands (this month)");
-    if (options.resetDcTrial) parts.push("ISO Grid AI trials for all unpaid brands");
+    if (options.resetDcTrial) parts.push("ISO Pro AI trials for all unpaid brands");
     const label = parts.join(" and ");
     if (!window.confirm(`Reset ${label}? This cannot be undone.`)) return;
 

@@ -189,13 +189,13 @@ export async function sendGlobalAnnouncementEmails(args: {
   if (error) return { attempted: false, sent: 0, failed: 0, skipped: error.message || "Failed to load recipients" };
 
   const recipients = uniqueEmails((data || []).map((row) => (row as { email?: string | null }).email));
-  const subject = `ISO Grid alert: ${args.title}`;
-  const text = `${args.message}\n\nThis message was sent from ISO Grid.`;
+  const subject = `ISO Pro alert: ${args.title}`;
+  const text = `${args.message}\n\nThis message was sent from ISO Pro.`;
   const html = `
     <div style="font-family:Arial,sans-serif;line-height:1.6;color:#111;">
       <h2 style="margin:0 0 8px;">${args.title}</h2>
       <p style="margin:0 0 12px;">${args.message}</p>
-      <p style="margin:0;color:#555;font-size:13px;">Sent from ISO Grid alerts.</p>
+      <p style="margin:0;color:#555;font-size:13px;">Sent from ISO Pro alerts.</p>
     </div>
   `;
 
@@ -208,13 +208,13 @@ export async function sendTenantAnnouncementEmails(args: {
   message: string;
 }): Promise<EmailSendResult> {
   const recipients = await resolveTenantMemberEmails({ tenantId: args.tenantId });
-  const subject = `ISO Grid alert: ${args.title}`;
-  const text = `${args.message}\n\nThis message was sent from ISO Grid.`;
+  const subject = `ISO Pro alert: ${args.title}`;
+  const text = `${args.message}\n\nThis message was sent from ISO Pro.`;
   const html = `
     <div style="font-family:Arial,sans-serif;line-height:1.6;color:#111;">
       <h2 style="margin:0 0 8px;">${args.title}</h2>
       <p style="margin:0 0 12px;">${args.message}</p>
-      <p style="margin:0;color:#555;font-size:13px;">Sent from ISO Grid alerts.</p>
+      <p style="margin:0;color:#555;font-size:13px;">Sent from ISO Pro alerts.</p>
     </div>
   `;
   return sendEmailsToRecipients({ recipients, subject, html, text });
@@ -250,13 +250,13 @@ export async function sendFormDueReminderEmails(args: {
   }
 
   const subject = `Form reminder: ${args.title}`;
-  const text = `${args.body}\n\nOpen ISO Grid to complete this form.`;
+  const text = `${args.body}\n\nOpen ISO Pro to complete this form.`;
   const html = `
     <div style="font-family:Arial,sans-serif;line-height:1.6;color:#111;">
       <h2 style="margin:0 0 8px;">Form reminder</h2>
       <p style="margin:0 0 8px;"><strong>${args.title}</strong></p>
       <p style="margin:0 0 12px;">${args.body}</p>
-      <p style="margin:0;color:#555;font-size:13px;">Open ISO Grid to complete this form.</p>
+      <p style="margin:0;color:#555;font-size:13px;">Open ISO Pro to complete this form.</p>
     </div>
   `;
 

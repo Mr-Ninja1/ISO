@@ -10,7 +10,7 @@ Quick reference when the **website works** but the **Android app** misbehaves. F
 |--------|----------------|---------------------|
 | **"Sign in failed" instantly** (no loading) | `CapacitorHttp` breaks POST JSON; or login still hits `/api/auth/sign-in` | `capacitor.config.json` (`CapacitorHttp: false`), `src/lib/auth/nativeSignIn.ts`, `src/lib/client/nativeFetch.ts` |
 | **"This page could not load"** on first open (before login) | Cold-start `hardNavigate` races WebView; missing trailing slash on static routes; stale OTA bundle | `src/components/CapacitorEntryRedirect.tsx`, `src/lib/client/appEntryNavigation.ts` (`toCapacitorDocumentHref`), `src/lib/capacitor/liveUpdateReady.ts`, `android/.../MainActivity.java` (`resetOtaIfApkUpgraded`) |
-| **Stuck on "Starting ISO Grid"** after login | Post-auth routing / session hydration | `src/lib/client/postLoginRouting.ts`, `src/components/AuthProvider.tsx`, `src/app/page.tsx` |
+| **Stuck on "Starting ISO Pro"** after login | Post-auth routing / session hydration | `src/lib/client/postLoginRouting.ts`, `src/components/AuthProvider.tsx`, `src/app/page.tsx` |
 | **Only forms work; dashboard / settings / AI dead** | API calls go to `https://localhost/api/...` instead of Azure | `src/lib/client/apiBase.ts` — must **not** treat Capacitor origin as dev host |
 | **"Open forms workspace" or header nav crashes** | `hardNavigate` to `/workspace/forms` (no static page) | `src/lib/capacitor/routeRewrite.ts`, `src/lib/client/workspaceNavigation.ts`, use `/workspace?view=forms` |
 | **Back / home button crashes** | Full page reload to reserved path | `src/components/PageWayfinder.tsx` (use `router.push`), `MainActivity.java` `RESERVED_SEGMENTS` |
@@ -63,7 +63,7 @@ Same repo, two outputs. Website-only features (new API routes, SSR assumptions) 
 1. **Reproduce on emulator** — see [TESTING_NATIVE_EMULATOR.md](./TESTING_NATIVE_EMULATOR.md).
 2. **Check API base** — in WebView devtools / logging, confirm requests go to Azure, not `https://localhost`.
 3. **Check OTA** — `platform_settings.live_update_bundle_url` must be a real HTTPS manifest; `bundleUrl` in manifest must not contain `YOUR-HOST`.
-4. **Clear bad OTA** — Settings → Apps → ISO Grid → Clear storage, or install APK with higher `versionCode` (triggers `resetOtaIfApkUpgraded` / `liveUpdateReady` reset).
+4. **Clear bad OTA** — Settings → Apps → ISO Pro → Clear storage, or install APK with higher `versionCode` (triggers `resetOtaIfApkUpgraded` / `liveUpdateReady` reset).
 5. **Rebuild golden baseline** — `npm run release:golden` (APK + matching OTA).
 6. **Ship web-only fix** — `npm run release:ota` (no new APK if no native changes).
 7. **Update Supabase** — `min_native_build`, `latest_apk_url`, `live_update_bundle_url`.

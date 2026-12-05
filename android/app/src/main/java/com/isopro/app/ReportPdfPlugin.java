@@ -64,7 +64,7 @@ public class ReportPdfPlugin extends Plugin {
             return;
         }
 
-        File outFile = new File(getContext().getCacheDir(), "ISO Grid/" + fileName);
+        File outFile = new File(getContext().getCacheDir(), "ISO Pro/" + fileName);
 
         activity.runOnUiThread(() -> startPrintJob(call, htmlFile, outFile, landscape));
     }
@@ -166,7 +166,7 @@ public class ReportPdfPlugin extends Plugin {
                                 String downloadsLabel = copyToPublicDownloads(file, file.getName());
 
                                 JSObject result = new JSObject();
-                                result.put("path", "ISO Grid/" + file.getName());
+                                result.put("path", "ISO Pro/" + file.getName());
                                 result.put("uri", fileUri);
                                 if (downloadsLabel != null) {
                                     result.put("downloadsPath", downloadsLabel);
@@ -205,7 +205,7 @@ public class ReportPdfPlugin extends Plugin {
     }
 
     /**
-     * Copy into public Downloads/ISO Grid so the file appears in the system Files app.
+     * Copy into public Downloads/ISO Pro so the file appears in the system Files app.
      * Returns a human-readable label, or null if the copy failed.
      */
     @Nullable
@@ -218,7 +218,7 @@ public class ReportPdfPlugin extends Plugin {
                 values.put(MediaStore.MediaColumns.MIME_TYPE, "application/pdf");
                 values.put(
                     MediaStore.MediaColumns.RELATIVE_PATH,
-                    Environment.DIRECTORY_DOWNLOADS + "/ISO Grid"
+                    Environment.DIRECTORY_DOWNLOADS + "/ISO Pro"
                 );
                 values.put(MediaStore.MediaColumns.IS_PENDING, 1);
 
@@ -242,13 +242,13 @@ public class ReportPdfPlugin extends Plugin {
                 values.clear();
                 values.put(MediaStore.MediaColumns.IS_PENDING, 0);
                 resolver.update(item, values, null, null);
-                return "Download/ISO Grid/" + fileName;
+                return "Download/ISO Pro/" + fileName;
             }
 
             File downloads = Environment.getExternalStoragePublicDirectory(
                 Environment.DIRECTORY_DOWNLOADS
             );
-            File folder = new File(downloads, "ISO Grid");
+            File folder = new File(downloads, "ISO Pro");
             if (!folder.exists() && !folder.mkdirs()) return null;
             File target = new File(folder, fileName);
             try (FileInputStream in = new FileInputStream(source);
@@ -263,7 +263,7 @@ public class ReportPdfPlugin extends Plugin {
             Intent scan = new Intent(Intent.ACTION_MEDIA_SCANNER_SCAN_FILE);
             scan.setData(Uri.fromFile(target));
             getContext().sendBroadcast(scan);
-            return "Download/ISO Grid/" + fileName;
+            return "Download/ISO Pro/" + fileName;
         } catch (Exception ex) {
             return null;
         }

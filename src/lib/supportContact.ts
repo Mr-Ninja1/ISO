@@ -15,7 +15,7 @@ export function buildGeneralSupportMailto(options?: {
 }) {
   const subject =
     options?.subject ||
-    (options?.brandName ? `Support — ${options.brandName}` : "ISO Grid support request");
+    (options?.brandName ? `Support — ${options.brandName}` : "ISO Pro support request");
   const body =
     options?.body ||
     [

@@ -115,7 +115,7 @@ public class MainActivity extends BridgeActivity {
 
     NotificationChannel channel = new NotificationChannel(
       "iso-general",
-      "ISO Grid alerts",
+      "ISO Pro alerts",
       NotificationManager.IMPORTANCE_HIGH
     );
     channel.setDescription("Announcements, reminders, and system alerts");

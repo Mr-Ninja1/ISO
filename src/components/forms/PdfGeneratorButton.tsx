@@ -115,7 +115,7 @@ export function PdfGeneratorButton({
       alert(
         shared
           ? formatPdfSavedMessage(saved.savedPathLabel)
-          : `${formatPdfSavedMessage(saved.savedPathLabel)}\n\n(Share sheet could not be opened — use Files → Downloads → ISO Grid.)`,
+          : `${formatPdfSavedMessage(saved.savedPathLabel)}\n\n(Share sheet could not be opened — use Files → Downloads → ISO Pro.)`,
       );
     }
   }

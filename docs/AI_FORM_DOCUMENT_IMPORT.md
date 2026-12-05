@@ -1,6 +1,6 @@
 # Form Builder and AI Import Handoff
 
-This document explains the intended behavior of the ISO Grid form builder and its AI document-import assistant. It is written as a handoff for future agents working on form extraction, table support, UX, validation, or export.
+This document explains the intended behavior of the ISO Pro form builder and its AI document-import assistant. It is written as a handoff for future agents working on form extraction, table support, UX, validation, or export.
 
 ## Product goal
 

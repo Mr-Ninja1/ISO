@@ -107,7 +107,7 @@ export function buildSpotlightWelcome(opts: {
     id: "capabilities",
     label: "What can I do?",
     description: "Personalised guide for your role",
-    prompt: "What are all the things I can do in ISO Grid with my current permissions?",
+    prompt: "What are all the things I can do in ISO Pro with my current permissions?",
   });
 
   // De-dupe by id and cap at 4, prioritising role-specific actions first
@@ -135,7 +135,7 @@ export function buildSpotlightWelcome(opts: {
   let title = `Meet ${DC_AI_NAME}`;
   let subtitle = `Your guide to ${brand}`;
   let pitch =
-    "I know ISO Grid inside out — forms, inspections, PDF export, staff, categories, offline sync, and more. Pick a shortcut or ask me anything.";
+    "I know ISO Pro inside out — forms, inspections, PDF export, staff, categories, offline sync, and more. Pick a shortcut or ask me anything.";
 
   if (onWorkspace && caps.canAccessSettings) {
     title = `Welcome to ${brand}`;

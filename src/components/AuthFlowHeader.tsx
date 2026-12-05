@@ -14,7 +14,7 @@ export function AuthFlowHeader({ userEmail, onSignOut, signingOut }: Props) {
     <header className="py-4 px-4 sm:px-6 lg:px-8 border-b border-gray-200 bg-white shadow-sm">
       <div className="flex items-center justify-between h-10">
         <Link href="/login" className="flex items-center space-x-2">
-          <span className="text-xl font-bold text-gray-800">ISO Grid</span>
+          <span className="text-xl font-bold text-gray-800">ISO Pro</span>
         </Link>
         <nav className="flex items-center gap-4" aria-label="Account">
           {userEmail ? (

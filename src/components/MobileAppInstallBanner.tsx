@@ -84,7 +84,7 @@ export function MobileAppInstallBanner({ placement = "login", variant }: Props) 
 
   if (resolvedVariant === "inline") {
     return (
-      <div className="mobile-app-install-inline" role="region" aria-label="Download ISO Grid Android app">
+      <div className="mobile-app-install-inline" role="region" aria-label="Download ISO Pro Android app">
         <a
           href={apkUrl}
           target="_blank"
@@ -114,7 +114,7 @@ export function MobileAppInstallBanner({ placement = "login", variant }: Props) 
       <div
         className={`mobile-app-install-link ${isLogin ? "mobile-app-install-link--login" : "mobile-app-install-link--workspace"}`}
         role="region"
-        aria-label="Download ISO Grid Android app"
+        aria-label="Download ISO Pro Android app"
       >
         <a
           href={apkUrl}
@@ -141,7 +141,7 @@ export function MobileAppInstallBanner({ placement = "login", variant }: Props) 
     <div
       className={`mobile-app-install-banner ${isLogin ? "mobile-app-install-banner--login" : "mobile-app-install-banner--workspace"}`}
       role="region"
-      aria-label="Install ISO Grid app"
+      aria-label="Install ISO Pro app"
     >
       <div className="mobile-app-install-banner__inner">
         <div className="mobile-app-install-banner__logo" aria-hidden>
@@ -149,7 +149,7 @@ export function MobileAppInstallBanner({ placement = "login", variant }: Props) 
         </div>
 
         <div className="min-w-0 flex-1">
-          <p className="mobile-app-install-banner__title">Get the ISO Grid app</p>
+          <p className="mobile-app-install-banner__title">Get the ISO Pro app</p>
           <p className="mobile-app-install-banner__text">
             Install on Android for offline inspections and field work — faster than the browser.
           </p>

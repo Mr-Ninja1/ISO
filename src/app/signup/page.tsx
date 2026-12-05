@@ -66,11 +66,11 @@ export default function SignUpPage() {
 
   return (
     <AuthPageShell
-      eyebrow="ISO Grid"
-      title="Create your ISO Grid account"
+      eyebrow="ISO Pro"
+      title="Create your ISO Pro account"
       subtitle="Set up your organisation, brands, and HSE checklists. Your team can inspect offline from day one."
       formTitle="Create account"
-      formSubtitle="Join ISO Grid"
+      formSubtitle="Join ISO Pro"
       footerText="Already have an account?"
       footerHref="/login"
       footerLabel="Sign in"
@@ -136,7 +136,7 @@ export default function SignUpPage() {
         </button>
         <GoogleSignInOption disabled={loading} />
         <Link href="/demo" className="inline-flex h-11 w-full items-center justify-center rounded-xl border border-[color-mix(in_srgb,var(--hse-teal)_20%,transparent)] bg-white text-sm font-semibold text-[var(--hse-teal)] transition hover:bg-emerald-50">
-          New to ISO Grid? Try the demo workspace first
+          New to ISO Pro? Try the demo workspace first
         </Link>
       </form>
     </AuthPageShell>

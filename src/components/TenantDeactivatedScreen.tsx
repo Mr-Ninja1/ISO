@@ -55,7 +55,7 @@ export function TenantDeactivatedScreen({
           <div className="mt-6 rounded-xl border border-slate-200 bg-slate-50 px-5 py-4">
             <p className="text-sm font-semibold text-slate-800">No reason was provided</p>
             <p className="mt-1 text-sm text-slate-600">
-              Contact ISO Grid support or your platform developer to learn why access was removed.
+              Contact ISO Pro support or your platform developer to learn why access was removed.
             </p>
           </div>
         )}

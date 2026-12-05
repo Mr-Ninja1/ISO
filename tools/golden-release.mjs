@@ -55,7 +55,7 @@ const goldenEnv = {
   OTA_RELEASE_NOTES: `Golden baseline build ${versionCode} — stable shell; ship web fixes via OTA after this.`,
 };
 
-console.log("[golden-release] ISO Grid golden baseline");
+console.log("[golden-release] ISO Pro golden baseline");
 console.log(`  APK versionCode: ${versionCode}`);
 console.log(`  APK versionName: ${versionName}`);
 console.log(`  OTA bundleId:    ${bundleId}`);

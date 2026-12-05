@@ -3,7 +3,7 @@
  * (custom domains) so APK + OTA + email redirects keep working
  * even if DNS changes.
  */
-export const PLATFORM_APP_NAME = "ISO Grid";
+export const PLATFORM_APP_NAME = "ISO Pro";
 
 export const PLATFORM_API_HOST =
   "iso-pro-b0grfvh9hcc5chgf.southafricanorth-01.azurewebsites.net";

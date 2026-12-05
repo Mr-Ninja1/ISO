@@ -1,7 +1,7 @@
 import type { CopilotCapabilities } from "@/lib/copilot/intents";
 
 /**
- * Searchable product documentation for ISO Grid AI.
+ * Searchable product documentation for ISO Pro AI.
  * Add a chunk when you ship a feature — retrieval picks the top matches per question.
  */
 export type KnowledgeChunk = {
@@ -52,7 +52,7 @@ export const COPILOT_KNOWLEDGE_CHUNKS: KnowledgeChunk[] = [
       "invisible",
       "sync",
     ],
-    body: "ISO Grid caches workspace data in the browser (localStorage) for speed and offline use. After creating a form or category, the list may lag. Fix: (1) add ?refresh=1 to the workspace URL, (2) confirm the form has a **category**, (3) check Settings → Template management, (4) **sign out and sign in**, (5) hard refresh (Ctrl+Shift+R), (6) on Android force-close the app.",
+    body: "ISO Pro caches workspace data in the browser (localStorage) for speed and offline use. After creating a form or category, the list may lag. Fix: (1) add ?refresh=1 to the workspace URL, (2) confirm the form has a **category**, (3) check Settings → Template management, (4) **sign out and sign in**, (5) hard refresh (Ctrl+Shift+R), (6) on Android force-close the app.",
     hrefs: [h("Refresh workspace", "/workspace/forms?tenantSlug={tenantSlug}&refresh=1")],
   },
   {
@@ -76,7 +76,7 @@ export const COPILOT_KNOWLEDGE_CHUNKS: KnowledgeChunk[] = [
     title: "Create a form / template",
     tags: ["create", "new", "form", "template", "builder", "checklist", "design"],
     requires: "canCreateForms",
-    body: "Open **Create form** (/templates/new). Pick a form type, use **Create with AI** or build manually, assign a **category**, then **Save**. The form appears on the workspace. AI builder uses monthly credits; ISO Grid AI chat does not.",
+    body: "Open **Create form** (/templates/new). Pick a form type, use **Create with AI** or build manually, assign a **category**, then **Save**. The form appears on the workspace. AI builder uses monthly credits; ISO Pro AI chat does not.",
     hrefs: [
       h("Form builder", "/{tenantSlug}/templates/new"),
       h("Templates", "/{tenantSlug}/templates"),
@@ -103,7 +103,7 @@ export const COPILOT_KNOWLEDGE_CHUNKS: KnowledgeChunk[] = [
     title: "Create with AI (form builder)",
     tags: ["ai", "gemini", "generate", "describe", "photo", "ocr", "import", "paper"],
     requires: "canCreateForms",
-    body: "In the **form builder**, tap **Create with AI** (not the ISO Grid AI chat button). Describe rows/columns/signatures/photos or attach a picture of a paper form. Answer follow-ups, review fields, save. Uses **monthly AI credits** (Settings → Plan & usage). Needs internet.",
+    body: "In the **form builder**, tap **Create with AI** (not the ISO Pro AI chat button). Describe rows/columns/signatures/photos or attach a picture of a paper form. Answer follow-ups, review fields, save. Uses **monthly AI credits** (Settings → Plan & usage). Needs internet.",
     hrefs: [h("Form builder", "/{tenantSlug}/templates/new")],
   },
   {
@@ -168,7 +168,7 @@ export const COPILOT_KNOWLEDGE_CHUNKS: KnowledgeChunk[] = [
     id: "password-reset",
     title: "Change / reset password",
     tags: ["password", "reset", "forgot", "credentials", "login"],
-    body: "Use **Forgot password** on the login screen. ISO Grid AI cannot reset passwords from chat. After reset, sign in with the new password.",
+    body: "Use **Forgot password** on the login screen. ISO Pro AI cannot reset passwords from chat. After reset, sign in with the new password.",
     hrefs: [h("Forgot password", "/forgot-password")],
   },
   {
@@ -217,7 +217,7 @@ export const COPILOT_KNOWLEDGE_CHUNKS: KnowledgeChunk[] = [
     title: "Plan, storage & AI credits",
     tags: ["plan", "usage", "storage", "quota", "limit", "upgrade", "credits", "trial"],
     requires: "canAccessSettings",
-    body: "Settings → **Plan & usage**: storage used/limit, monthly **AI form credits**, ISO Grid AI trial status. Contact platform developer to upgrade.",
+    body: "Settings → **Plan & usage**: storage used/limit, monthly **AI form credits**, ISO Pro AI trial status. Contact platform developer to upgrade.",
     hrefs: [h("Plan & usage", "/{tenantSlug}/settings?focus=usage")],
   },
   {
@@ -259,9 +259,9 @@ export const COPILOT_KNOWLEDGE_CHUNKS: KnowledgeChunk[] = [
   },
   {
     id: "deep-control-vs-ai",
-    title: "ISO Grid AI vs Create with AI",
+    title: "ISO Pro AI vs Create with AI",
     tags: ["deep control", "dc", "copilot", "chat", "assistant", "difference"],
-    body: "**ISO Grid AI** (assistant chat) = navigation and how-to for the app. **Create with AI** = inside the form builder only; drafts form layouts and uses monthly credits.",
+    body: "**ISO Pro AI** (assistant chat) = navigation and how-to for the app. **Create with AI** = inside the form builder only; drafts form layouts and uses monthly credits.",
   },
   {
     id: "form-field-types",
@@ -283,12 +283,12 @@ export const COPILOT_KNOWLEDGE_CHUNKS: KnowledgeChunk[] = [
     id: "deactivated-brand",
     title: "Brand deactivated",
     tags: ["deactivated", "suspended", "blocked", "cannot access"],
-    body: "If a brand is deactivated by the platform developer, workspace shows a deactivation screen. Contact your platform developer or support — not fixable from ISO Grid AI chat.",
+    body: "If a brand is deactivated by the platform developer, workspace shows a deactivation screen. Contact your platform developer or support — not fixable from ISO Pro AI chat.",
   },
   {
     id: "unknown-fallback",
     title: "When unsure",
     tags: ["help", "support", "don't know", "unknown"],
-    body: "If the answer is not in ISO Grid docs: say honestly, suggest the closest screen, try cache refresh for data issues, and recommend contacting the brand admin or platform support.",
+    body: "If the answer is not in ISO Pro docs: say honestly, suggest the closest screen, try cache refresh for data issues, and recommend contacting the brand admin or platform support.",
   },
 ];

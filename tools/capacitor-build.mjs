@@ -117,7 +117,7 @@ function mirrorTenantShellRoutes() {
 function writeCapacitorWebConfig() {
   const config = {
     appId: "com.isogrid.app",
-    appName: "ISO Grid",
+    appName: "ISO Pro",
     webDir: "out",
     bundledWebRuntime: false,
     plugins: {

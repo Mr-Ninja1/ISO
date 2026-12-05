@@ -108,7 +108,7 @@ export type ArchivedAudit = { id: string; tenant_id: string; template_id: string
 export async function archiveAudit(supabase: SupabaseClient, tenantId: string, refreshToken: string, row: ArchivedAudit) {
   const checksum = createHash("sha256").update(JSON.stringify(row)).digest("hex");
   const boundary = `iso_${randomBytes(12).toString("hex")}`;
-  const metadata = JSON.stringify({ name: `iso-form-${row.id}.json`, mimeType: "application/json", description: `ISO Grid archived submission ${row.id}` });
+  const metadata = JSON.stringify({ name: `iso-form-${row.id}.json`, mimeType: "application/json", description: `ISO Pro archived submission ${row.id}` });
   const body = `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${metadata}\r\n--${boundary}\r\nContent-Type: application/json\r\n\r\n${JSON.stringify({ format: "iso-grid-audit-v1", checksum, audit: row })}\r\n--${boundary}--`;
   const upload = await authorizedDriveFetch(refreshToken, `${DRIVE_API}/files?fields=id,size,md5Checksum`, {
     method: "POST", headers: { "Content-Type": `multipart/related; boundary=${boundary}` }, body,
@@ -139,7 +139,7 @@ export async function loadArchivedAudit(refreshToken: string, fileId: string, ex
   const response = await authorizedDriveFetch(refreshToken, `${DRIVE_API}/files/${encodeURIComponent(fileId)}?alt=media`);
   if (!response.ok) throw new Error(response.status === 404 ? "Archived form is missing from Google Drive" : "Could not retrieve archived form from Google Drive");
   const archive = await response.json() as { format?: string; checksum?: string; audit?: ArchivedAudit };
-  if (archive.format !== "iso-grid-audit-v1" || !archive.audit) throw new Error("Google Drive file is not a valid ISO Grid archive");
+  if (archive.format !== "iso-grid-audit-v1" || !archive.audit) throw new Error("Google Drive file is not a valid ISO Pro archive");
   const checksum = createHash("sha256").update(JSON.stringify(archive.audit)).digest("hex");
   if (checksum !== expectedChecksum || archive.checksum !== expectedChecksum) throw new Error("Archived form failed its integrity check");
   return archive.audit;

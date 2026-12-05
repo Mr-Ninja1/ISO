@@ -37,7 +37,7 @@ export default function GoogleAuthCallbackPage() {
     void (async () => {
       const { data, error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
       if (exchangeError || !data.session?.user) {
-        setError("Google returned to ISO Grid, but the account session could not be completed. Please try again.");
+        setError("Google returned to ISO Pro, but the account session could not be completed. Please try again.");
         return;
       }
 
@@ -60,11 +60,11 @@ export default function GoogleAuthCallbackPage() {
 
   return (
     <AuthPageShell
-      eyebrow="ISO Grid"
+      eyebrow="ISO Pro"
       title={error ? "Google sign-in was not completed" : "Signing you in"}
       subtitle="Finishing your secure account sign-in."
       formTitle="Google sign-in"
-      formSubtitle="Returning to ISO Grid"
+      formSubtitle="Returning to ISO Pro"
       footerText="Having trouble?"
       footerHref="/login"
       footerLabel="Back to sign in"

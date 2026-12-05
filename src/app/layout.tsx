@@ -18,7 +18,7 @@ import { CAPACITOR_CRITICAL_CSS } from '@/lib/capacitor/criticalStyles';
 import { AppErrorBoundary } from '@/components/AppErrorBoundary';
 
 export const metadata: Metadata = {
-  title: 'ISO Grid',
+  title: 'ISO Pro',
   description: 'Offline-capable compliance platform for ISO-led service brands and compliance workflows',
   manifest: '/manifest.webmanifest',
   icons: {

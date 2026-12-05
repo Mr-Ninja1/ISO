@@ -170,7 +170,7 @@ function CopilotGreetingBubble({
               <Sparkles className="h-4 w-4" />
             </div>
             <div>
-              <div className="text-sm font-bold text-foreground">Hi! I&apos;m ISO Grid AI</div>
+              <div className="text-sm font-bold text-foreground">Hi! I&apos;m ISO Pro AI</div>
               <div className="text-[11px] font-medium text-[var(--hse-teal)]">Your AI assistant</div>
             </div>
           </div>

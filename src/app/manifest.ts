@@ -4,8 +4,8 @@ export const dynamic = "force-static";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "ISO Grid",
-    short_name: "ISO Grid",
+    name: "ISO Pro",
+    short_name: "ISO Pro",
     description: "Offline-capable compliance platform for ISO-led operations.",
     id: "/workspace",
     start_url: "/workspace",

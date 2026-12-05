@@ -24,16 +24,16 @@ export default function Home() {
   }, [loading, router, user?.id]);
 
   if (loading || user?.id || isCapacitorNativeApp()) {
-    return <WorkspaceLoadingShell title="Starting ISO Grid" subtitle="Preparing your workspace…" />;
+    return <WorkspaceLoadingShell title="Starting ISO Pro" subtitle="Preparing your workspace…" />;
   }
 
   return (
     <main className="relative min-h-dvh overflow-hidden bg-[#f5f7f5] text-[#142522]">
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_75%_8%,rgba(81,206,166,.2),transparent_36%),radial-gradient(ellipse_at_10%_80%,rgba(99,154,183,.12),transparent_35%)]" />
       <header className="relative z-10 mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 py-5 sm:px-8">
-        <Link href="/" className="flex items-center gap-3" aria-label="ISO Grid home">
+        <Link href="/" className="flex items-center gap-3" aria-label="ISO Pro home">
           <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#123d37] text-xs font-black tracking-tight text-white shadow-sm">ISO</span>
-          <span><span className="block text-sm font-bold tracking-tight">ISO Grid</span><span className="block text-[11px] text-slate-500">Quality in motion</span></span>
+          <span><span className="block text-sm font-bold tracking-tight">ISO Pro</span><span className="block text-[11px] text-slate-500">Quality in motion</span></span>
         </Link>
         <nav className="flex items-center gap-2 sm:gap-3" aria-label="Account navigation">
           <Link href="/login" className="rounded-xl px-3 py-2 text-sm font-semibold text-slate-600 transition hover:bg-white/70 hover:text-slate-950">Sign in</Link>
@@ -44,7 +44,7 @@ export default function Home() {
       <div className="relative z-10 mx-auto max-w-7xl px-5 pb-16 pt-4 sm:px-8 sm:pt-10">
         <Link href="/demo" className="group mx-auto flex max-w-3xl flex-wrap items-center justify-center gap-x-2 gap-y-1 rounded-2xl border border-emerald-900/10 bg-white/85 px-4 py-3 text-center shadow-[0_8px_30px_rgba(17,53,46,.06)] transition hover:border-emerald-800/25 hover:bg-white sm:rounded-full sm:py-2.5">
           <span className="inline-flex h-6 items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 text-[10px] font-bold uppercase tracking-[.12em] text-emerald-900"><Sparkles className="h-3 w-3"/>No account needed</span>
-          <span className="text-sm font-semibold text-slate-700">New to ISO Grid? Try the demo workspace first.</span>
+          <span className="text-sm font-semibold text-slate-700">New to ISO Pro? Try the demo workspace first.</span>
           <ArrowRight className="h-4 w-4 text-emerald-800 transition group-hover:translate-x-0.5"/>
         </Link>
 
@@ -79,7 +79,7 @@ export default function Home() {
         </section>
 
         <footer className="mx-auto mt-10 flex max-w-6xl flex-col gap-3 border-t border-slate-200/80 pt-5 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between">
-          <p>ISO Grid — tools for inspections, forms, and compliance workflows.</p>
+          <p>ISO Pro — tools for inspections, forms, and compliance workflows.</p>
           <nav aria-label="Legal" className="flex gap-5">
             <Link href="/policy" className="font-medium text-emerald-900 underline">Privacy Policy</Link>
             <Link href="/terms" className="font-medium text-emerald-900 underline">Terms of Service</Link>

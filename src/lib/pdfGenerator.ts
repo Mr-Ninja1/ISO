@@ -783,7 +783,7 @@ function resolvePdfJpegQuality(qualityOption?: number) {
 export { resolvePdfScale };
 
 export type PdfSaveResult = {
-  /** Human-readable path shown after a native save (e.g. Documents/ISO Grid/report.pdf). */
+  /** Human-readable path shown after a native save (e.g. Documents/ISO Pro/report.pdf). */
   savedPathLabel: string;
   /** Native file:// URI when available (for Share sheet). */
   fileUri?: string;
@@ -802,10 +802,10 @@ export function formatPdfSavedMessage(savedPathLabel: string): string {
   if (folder === "app storage") {
     return `PDF saved: ${fileName}\nUse the share sheet to save it to Downloads or send it to another app.`;
   }
-  return `PDF saved: ${fileName}\nFind it under Files → ${folder} → ISO Grid`;
+  return `PDF saved: ${fileName}\nFind it under Files → ${folder} → ISO Pro`;
 }
 
-const NATIVE_PDF_FOLDER = "ISO Grid";
+const NATIVE_PDF_FOLDER = "ISO Pro";
 
 function triggerBlobDownload(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);

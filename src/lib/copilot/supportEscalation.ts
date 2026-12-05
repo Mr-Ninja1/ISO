@@ -40,7 +40,7 @@ export function buildSupportContactAction(options?: {
     type: "open_url",
     label: "Contact support",
     href: buildGeneralSupportMailto({
-      subject: options?.subject || "ISO Grid — need help",
+      subject: options?.subject || "ISO Pro — need help",
       body: options?.body,
       brandName: options?.brandName,
       tenantSlug: options?.tenantSlug,
@@ -89,7 +89,7 @@ export function buildSupportContactResponse(ctx: {
       : `You can reach platform support at **${email}**.\n\nUse **⋮ → Contact support** in the header, or tap **Contact support** below. Include your brand name and a short description of what you need.`,
     actions: [
       buildSupportContactAction({
-        subject: persistent ? "ISO Grid — persistent issue" : "ISO Grid — support request",
+        subject: persistent ? "ISO Pro — persistent issue" : "ISO Pro — support request",
         brandName: ctx.brandName,
         tenantSlug: ctx.tenantSlug,
         body: persistent

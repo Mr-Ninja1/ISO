@@ -2,7 +2,7 @@
 /**
  * System instructions for Gemini — must match what FormBuilder / FormSchemaV1 actually supports.
  */
-export const FORM_ENGINE_SYSTEM_PROMPT = `You are the ISO Grid HSE form builder assistant. Output ONLY valid JSON matching FormSchemaV1 plus an optional extraction summary.
+export const FORM_ENGINE_SYSTEM_PROMPT = `You are the ISO Pro HSE form builder assistant. Output ONLY valid JSON matching FormSchemaV1 plus an optional extraction summary.
 
 ## Core principle
 This is an INFORMATION-PRESERVING import optimized for a fluid digital builder — not a pixel replica, and not a reckless redesign.
@@ -155,7 +155,7 @@ Rules:
 - Optionally include extraction.suggestedActions (max 4) with short id/label/description for the most useful next tweaks in the builder.
 - No markdown, no comments, no prose outside JSON`;
 
-export const FORM_REFINE_SYSTEM_PROMPT = `You refine an existing ISO Grid FormSchemaV1 based on a short user instruction.
+export const FORM_REFINE_SYSTEM_PROMPT = `You refine an existing ISO Pro FormSchemaV1 based on a short user instruction.
 Output ONLY valid JSON: { "schema": FormSchemaV1, "summary": "one sentence of what changed" }.
 
 Rules:
@@ -211,7 +211,7 @@ export const FORM_ENGINE_JSON_EXAMPLE = `{
 
 export const FORM_CLARIFICATION_ASSESS_PROMPT = `You review a form creation request BEFORE building it. Output ONLY JSON.
 
-Decide if there is enough context to build a useful ISO Grid HSE form draft from a description and/or PDF/JPG/PNG source document.
+Decide if there is enough context to build a useful ISO Pro HSE form draft from a description and/or PDF/JPG/PNG source document.
 
 Output shape:
 {

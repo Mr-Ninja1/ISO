@@ -53,17 +53,17 @@ function formatShortDate(iso: string | null) {
 
 function copilotStatusLabel(access: CopilotAccess) {
   if (!access.allowed) {
-    if (access.reason === "disabled") return "ISO Grid AI is disabled for this brand.";
+    if (access.reason === "disabled") return "ISO Pro AI is disabled for this brand.";
     if (access.reason === "trial_expired") {
       return `Trial expired on ${formatShortDate(access.trialEndsAt)}. Increasing trial days alone does not reopen access — reset the trial start date or enable paid.`;
     }
-    return "ISO Grid AI is blocked.";
+    return "ISO Pro AI is blocked.";
   }
-  if (access.paid) return "Unlimited ISO Grid AI (paid or Pro/Enterprise plan).";
+  if (access.paid) return "Unlimited ISO Pro AI (paid or Pro/Enterprise plan).";
   if (access.daysRemaining >= 0) {
     return `Trial active — ${access.daysRemaining} day(s) left (ends ${formatShortDate(access.trialEndsAt)}).`;
   }
-  return "ISO Grid AI is available.";
+  return "ISO Pro AI is available.";
 }
 
 export function BrandPlanModal({ brandId, brandName, open, onClose, onSaved }: Props) {
@@ -197,7 +197,7 @@ export function BrandPlanModal({ brandId, brandName, open, onClose, onSaved }: P
       return;
     }
     setCopilotAccess(result.data.copilotAccess);
-    setResetMessage("ISO Grid AI trial restarted from today.");
+    setResetMessage("ISO Pro AI trial restarted from today.");
     onSaved?.();
     void loadPlan();
   }
@@ -269,7 +269,7 @@ export function BrandPlanModal({ brandId, brandName, open, onClose, onSaved }: P
                 }
               >
                 <div className="text-xs font-medium uppercase tracking-wide opacity-70">
-                  ISO Grid AI status
+                  ISO Pro AI status
                 </div>
                 <p className="mt-1">{copilotStatusLabel(copilotAccess)}</p>
                 <p className="mt-1 text-xs opacity-75">
@@ -339,7 +339,7 @@ export function BrandPlanModal({ brandId, brandName, open, onClose, onSaved }: P
                 />
               </label>
               <label className="grid gap-1 text-sm">
-                <span className="font-medium">ISO Grid AI trial (days)</span>
+                <span className="font-medium">ISO Pro AI trial (days)</span>
                 <input
                   type="number"
                   min={0}
@@ -358,7 +358,7 @@ export function BrandPlanModal({ brandId, brandName, open, onClose, onSaved }: P
                   checked={copilotEnabled}
                   onChange={(e) => setCopilotEnabled(e.target.checked)}
                 />
-                <span>ISO Grid AI enabled</span>
+                <span>ISO Pro AI enabled</span>
               </label>
               <label className="flex items-center gap-2 text-sm">
                 <input
@@ -366,7 +366,7 @@ export function BrandPlanModal({ brandId, brandName, open, onClose, onSaved }: P
                   checked={copilotPaid}
                   onChange={(e) => setCopilotPaid(e.target.checked)}
                 />
-                <span>ISO Grid AI paid (unlimited chat)</span>
+                <span>ISO Pro AI paid (unlimited chat)</span>
               </label>
 
               <div className="rounded-xl border border-dashed border-foreground/15 p-3">

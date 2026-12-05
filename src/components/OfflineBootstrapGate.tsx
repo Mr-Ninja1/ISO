@@ -80,7 +80,7 @@ function FirstTimeDownloadScreen({
         <div className='flex items-center justify-between border-b border-white/10 px-6 py-4 sm:px-8'>
           <div className='flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.24em] text-[#9bf9dc]'>
             <span className='h-2 w-2 animate-pulse rounded-full bg-[#43edbd] shadow-[0_0_12px_#43edbd]' />
-            ISO Grid / Secure setup
+            ISO Pro / Secure setup
           </div>
           <span className='font-mono text-xs text-white/45'>{String(Math.round(progress.percent)).padStart(2, '0')}%</span>
         </div>

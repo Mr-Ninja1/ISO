@@ -80,7 +80,7 @@ export default function LoginPage() {
 
   return (
     <AuthPageShell
-      eyebrow="ISO Grid"
+      eyebrow="ISO Pro"
       onEyebrowClick={handleSecureAccessClick}
       eyebrowTitle={secureAccessClicks > 0 ? `${6 - secureAccessClicks} clicks left` : "Developer access"}
       title="HSE management for your organisation"
@@ -88,7 +88,7 @@ export default function LoginPage() {
       brandBadge={<AuthHsePlatformBadge />}
       formTitle="Sign in"
       formSubtitle="Access your HSE workspace"
-      footerText="New to ISO Grid?"
+      footerText="New to ISO Pro?"
       footerHref="/signup"
       footerLabel="Create an account"
     >
@@ -168,7 +168,7 @@ export default function LoginPage() {
           </Link>
         </div>
         <Link href="/demo" className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-[color-mix(in_srgb,var(--hse-teal)_20%,transparent)] bg-white text-sm font-semibold text-[var(--hse-teal)] transition hover:bg-emerald-50">
-          New to ISO Grid? Try the demo workspace first
+          New to ISO Pro? Try the demo workspace first
         </Link>
       </form>
     </AuthPageShell>

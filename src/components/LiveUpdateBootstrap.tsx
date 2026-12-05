@@ -138,7 +138,7 @@ export function LiveUpdateBootstrap() {
       await restorePendingFromDevice();
 
       // Keep OTA boot grace for the full window so CapacitorAppRecovery does not
-      // treat "Starting ISO Grid" as stuck and hardNavigate in a loop.
+      // treat "Starting ISO Pro" as stuck and hardNavigate in a loop.
       // Grace expires on its own via isWithinOtaBootGracePeriod().
 
       // Defer cold-start OTA check — avoid fighting entry/login hydration.

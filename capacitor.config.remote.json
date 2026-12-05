@@ -1,6 +1,6 @@
 {
   "appId": "com.isopro.app",
-  "appName": "ISO Grid",
+  "appName": "ISO Pro",
   "webDir": "public",
   "bundledWebRuntime": false,
   "server": {

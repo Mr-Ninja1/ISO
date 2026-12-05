@@ -79,7 +79,7 @@ export async function signInWithGoogleNative(supabase: SupabaseClient): Promise<
 
           const exchanged = await supabase.auth.exchangeCodeForSession(code);
           if (exchanged.error || !exchanged.data.session?.user) {
-            settle(null, new Error("Google returned to ISO Grid, but the account session could not be completed. Please try again."));
+            settle(null, new Error("Google returned to ISO Pro, but the account session could not be completed. Please try again."));
             return;
           }
 

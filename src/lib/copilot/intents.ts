@@ -282,7 +282,7 @@ const INTENTS: IntentMatch[] = [
         "\n\n**For everyone:** fill checklists on the workspace, submit evidence (photos/signatures), find records in **Saved forms**, and export PDFs. The **Android app** works offline in the field.";
 
       return {
-        message: `Welcome to **ISO Grid** — here's your personalised map:${fieldBlock}${adminBlock}\n\nPick a shortcut below or ask a follow-up.`,
+        message: `Welcome to **ISO Pro** — here's your personalised map:${fieldBlock}${adminBlock}\n\nPick a shortcut below or ask a follow-up.`,
         actions: actions.slice(0, 4),
         suggestions: caps.canCreateForms
           ? ["How does AI form creation work?", "How does offline mode work?", "How do I invite staff?"]

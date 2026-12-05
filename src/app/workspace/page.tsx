@@ -1209,7 +1209,7 @@ function WorkspacePageInner() {
     if (!isCapacitorNativeApp()) {
       setNotification({
         title: "Native app only",
-        message: "Install the ISO Grid app to receive over-the-air updates.",
+        message: "Install the ISO Pro app to receive over-the-air updates.",
         tone: "default",
       });
       return;
@@ -3094,7 +3094,7 @@ function WorkspacePageInner() {
                 <h1 className="truncate text-base font-semibold text-foreground">{tenant.name}</h1>
               </div>
               <p className="hidden items-center gap-2 text-sm text-[var(--hse-teal-mid)] sm:flex">
-                <span>{isAdminView ? "HSE management · ISO Grid" : "Field inspections · ISO Grid"}</span>
+                <span>{isAdminView ? "HSE management · ISO Pro" : "Field inspections · ISO Pro"}</span>
                 <OtaBundleBadge />
               </p>
             </div>

@@ -31,7 +31,7 @@ const ACTIVE_BOOTSTRAP_PHRASES = [
   "starting download",
   "categories and form cards",
   "form schemas are cached",
-  "starting iso grid",
+  "starting iso pro",
   "taking you to your workspace",
   "opening workspace",
   "loading workspace",
@@ -150,7 +150,7 @@ function tryRecover(reason: string) {
 
 /**
  * Recovery for cold start / resume: entry shells + mid-app blank WebView freezes.
- * Skips OTA boot grace and normal "Starting ISO Grid" / workspace routing shells.
+ * Skips OTA boot grace and normal "Starting ISO Pro" / workspace routing shells.
  */
 export function CapacitorAppRecovery() {
   useEffect(() => {

@@ -1,7 +1,7 @@
 import { registerPlugin } from "@capacitor/core";
 
 export type ReportPdfFromHtmlFileOptions = {
-  /** Path relative to Directory.Cache, e.g. `ISO Grid/_pdf-source.html`. */
+  /** Path relative to Directory.Cache, e.g. `ISO Pro/_pdf-source.html`. */
   htmlPath: string;
   fileName: string;
   orientation: "portrait" | "landscape";
@@ -12,7 +12,7 @@ export type ReportPdfFromHtmlFileResult = {
   path: string;
   /** file:// URI for Capacitor Share */
   uri: string;
-  /** Present when also copied into public Downloads/ISO Grid */
+  /** Present when also copied into public Downloads/ISO Pro */
   downloadsPath?: string;
 };
 
