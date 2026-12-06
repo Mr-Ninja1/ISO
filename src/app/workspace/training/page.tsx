@@ -1,10 +1,10 @@
-import { PausedFeaturePage } from "@/components/PausedFeaturePage";
+import { SearchParamsBoundary } from "@/components/SearchParamsBoundary";
+import { TrainingPausedPageClient } from "@/components/TrainingPausedPageClient";
 
-export default async function WorkspaceTrainingPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ tenantSlug?: string }>;
-}) {
-  const { tenantSlug = "" } = await searchParams;
-  return <PausedFeaturePage tenantSlug={tenantSlug} feature="Staff training" />;
+export default function WorkspaceTrainingPage() {
+  return (
+    <SearchParamsBoundary quiet>
+      <TrainingPausedPageClient />
+    </SearchParamsBoundary>
+  );
 }
