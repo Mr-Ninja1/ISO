@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, FileUp, Loader2, Sparkles } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
 import { HtmlFormView, type HtmlTableValues } from "@/components/forms/HtmlFormView";
@@ -61,19 +61,26 @@ async function cacheSavedTemplate(tenantSlug: string, result: Record<string, unk
   await writeAuditTemplateCacheDurable(tenantSlug, templateId, payload);
 }
 
-export function DocumentImportClient({ tenantSlug, initialCategoryId = "" }: { tenantSlug: string; initialCategoryId?: string }) {
+export function DocumentImportClient({ tenantSlug }: { tenantSlug: string }) {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { session } = useAuth();
   const token = session?.access_token || "";
   const [file, setFile] = useState<File | null>(null);
   const [template, setTemplate] = useState<DocumentTemplateV1 | null>(null);
   const [reviewNotes, setReviewNotes] = useState<string[]>([]);
+  const requestedCategoryId = searchParams.get("categoryId") || "";
+  const initialCategoryId = requestedCategoryId === "my-forms" ? "" : requestedCategoryId;
   const [categoryId, setCategoryId] = useState(initialCategoryId);
   const [categories, setCategories] = useState<Array<{ id: string; name: string }>>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [stage, setStage] = useState<"upload" | "review">("upload");
   const previewTables = useMemo(() => buildPreviewTables(template), [template]);
+
+  useEffect(() => {
+    setCategoryId(initialCategoryId);
+  }, [initialCategoryId]);
 
   useEffect(() => {
     if (!token) return;
