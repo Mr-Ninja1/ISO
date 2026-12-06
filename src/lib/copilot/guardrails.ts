@@ -114,8 +114,8 @@ function clarifyActions(tenantSlug: string, caps: CopilotCapabilities) {
   if (caps.canCreateForms) {
     actions.push({
       type: "navigate" as const,
-      label: "Create a form",
-      href: `/${tenantSlug}/templates/new`,
+      label: "Add a form",
+      href: `/${tenantSlug}/templates/import-document`,
     });
     actions.push({
       type: "navigate" as const,

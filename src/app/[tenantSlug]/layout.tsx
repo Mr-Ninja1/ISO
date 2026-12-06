@@ -6,14 +6,10 @@ import { TenantBottomTabNav } from "@/components/tenant/TenantBottomTabNav";
 import { BackgroundSyncManager } from "@/components/BackgroundSyncManager";
 import { LoggedInStaffBadge } from "@/components/LoggedInStaffBadge";
 import { TenantDeactivatedScreen } from "@/components/TenantDeactivatedScreen";
-import { WorkspaceMessageInboxButton } from "@/components/messages/TenantMessageCenter";
-import { TenantDueReminderWatcher } from "@/components/tenant/TenantDueReminderWatcher";
 import { TenantLayoutClient } from "@/components/tenant/TenantLayoutClient";
 import { capacitorTenantStaticParams } from "@/lib/capacitor/staticExport";
 import { SearchParamsBoundary } from "@/components/SearchParamsBoundary";
 import { PageWayfinder } from "@/components/PageWayfinder";
-import { BrandCopilotHost } from "@/components/copilot/BrandCopilotHost";
-import { CopilotHeaderButton } from "@/components/copilot/CopilotHeaderButton";
 
 type TenantHeaderMeta = {
   name: string;
@@ -119,8 +115,6 @@ export default async function TenantLayout({
           {children}
         </main>
       </div>
-      <TenantDueReminderWatcher tenantSlug={tenant.slug} />
-      <BrandCopilotHost tenantSlug={tenant.slug} />
       <div className="print:hidden">
         <TenantBottomTabNav tenantSlug={tenant.slug} />
       </div>
@@ -164,9 +158,6 @@ function TenantLayoutHeaderActions({ tenantSlug }: { tenantSlug: string }) {
         id="tenant-header-actions"
         className="order-3 flex w-full flex-wrap items-center justify-end gap-1.5 sm:order-1 sm:mr-2 sm:w-auto"
       />
-      <div className="hidden sm:block">
-        <CopilotHeaderButton />
-      </div>
       <div className="hidden md:block">
         <LoggedInStaffBadge tenantSlug={tenantSlug} />
       </div>
@@ -175,7 +166,6 @@ function TenantLayoutHeaderActions({ tenantSlug }: { tenantSlug: string }) {
           <BackgroundSyncManager />
         </SearchParamsBoundary>
       </div>
-      <WorkspaceMessageInboxButton />
       <TenantHeaderNav tenantSlug={tenantSlug} />
     </div>
   );

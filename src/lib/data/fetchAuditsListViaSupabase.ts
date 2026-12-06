@@ -75,7 +75,7 @@ export async function fetchAuditsListViaSupabase(
 
   let q = supabase
     .from("audit_logs")
-    .select("id, status, template_id, created_at, updated_at, submitted_at, form_templates(title)")
+    .select("id, status, template_id, created_at, updated_at, submitted_at, form_templates(title)", { count: "exact" })
     .eq("tenant_id", tenant.id)
     .order("updated_at", { ascending: false });
 
@@ -93,7 +93,7 @@ export async function fetchAuditsListViaSupabase(
     q = q.range(offset, end);
   }
 
-  const { data: rows, error: listErr } = await q;
+  const { data: rows, error: listErr, count: liveCount } = await q;
   if (listErr) {
     const err = new Error(listErr.message) as Error & { status?: number };
     err.status = 500;
@@ -101,9 +101,6 @@ export async function fetchAuditsListViaSupabase(
   }
 
   const rowList = rows || [];
-  const hasMore = !since && rowList.length === pageSize;
-  const nextOffset = offset + rowList.length;
-
   const serialized: CachedAuditRow[] = rowList.map((row: Record<string, unknown>) => {
     const tpl = row.form_templates as { title?: string } | null | undefined;
     return {
@@ -117,7 +114,49 @@ export async function fetchAuditsListViaSupabase(
     };
   });
 
-  const maxUpdatedAt = serialized[0]?.updatedAt || since?.toISOString() || null;
+  let documentRows: CachedAuditRow[] = [];
+  let documentCount = 0;
+  if (statusFilter !== "DRAFT") {
+    let docsQuery = supabase
+      .from("document_submission_archives")
+      .select("id,template_id,status,created_at,uploaded_at,filename,form_templates(title)", { count: "exact" })
+      .eq("tenant_id", tenant.id)
+      .order("created_at", { ascending: false });
+    if (since) docsQuery = docsQuery.gt("created_at", since.toISOString()).limit(pageSize);
+    else docsQuery = docsQuery.range(offset, offset + pageSize - 1);
+    const { data: docs, count: docsCount, error: docsErr } = await docsQuery;
+    if (docsErr) {
+      const err = new Error(docsErr.message) as Error & { status?: number };
+      err.status = 500;
+      throw err;
+    }
+    documentCount = since ? (docs || []).length : docsCount || 0;
+    documentRows = (docs || []).map((row) => {
+      const formTemplate = row.form_templates as { title?: string } | null;
+      const updatedAt = (row.uploaded_at as string | null) || (row.created_at as string);
+      return {
+        id: row.id as string,
+        status: "SUBMITTED",
+        templateId: row.template_id as string,
+        createdAt: new Date(row.created_at as string).toISOString(),
+        updatedAt: new Date(updatedAt).toISOString(),
+        submittedAt: new Date(row.created_at as string).toISOString(),
+        template: { title: formTemplate?.title || "Submitted form" },
+        documentPdf: true,
+        archived: row.status === "uploaded",
+        archivePending: row.status === "queued",
+        filename: row.filename as string,
+      };
+    });
+  }
 
-  return { rows: serialized, maxUpdatedAt, nextOffset, hasMore };
+  const combined = [...serialized, ...documentRows]
+    .sort((a, b) => +new Date(b.updatedAt) - +new Date(a.updatedAt))
+    .slice(0, pageSize);
+  const hasMore = !since && offset + combined.length < (liveCount || 0) + documentCount;
+  const nextOffset = offset + combined.length;
+
+  const maxUpdatedAt = combined[0]?.updatedAt || since?.toISOString() || null;
+
+  return { rows: combined, maxUpdatedAt, nextOffset, hasMore };
 }

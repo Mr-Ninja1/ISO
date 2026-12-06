@@ -9,4 +9,8 @@ export type AuditReportData = {
   template: { title: string; schema: FormSchemaV1 | null };
   /** Used to hydrate schema from offline template cache when API omits it. */
   templateId?: string;
+  /** This report is a final PDF file instead of a captured form payload. */
+  documentPdf?: boolean;
+  documentFilename?: string;
+  archivePending?: boolean;
 };

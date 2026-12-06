@@ -11,6 +11,7 @@ import {
 import { hasPermission } from "@/lib/roleGate";
 import { recordActivity } from "@/lib/activityTracker";
 import { scheduleBrandSyncChange } from "@/lib/brandSync";
+import { isDocumentTemplate } from "@/types/documentForms";
 
 function getBearerToken(req: Request) {
   const header = req.headers.get("authorization") || req.headers.get("Authorization") || "";
@@ -85,6 +86,9 @@ export async function POST(req: Request) {
       .maybeSingle();
 
     if (curErr || !current) return NextResponse.json({ error: "Template not found" }, { status: 404 });
+    if (isDocumentTemplate(current.schema)) {
+      return NextResponse.json({ error: "Document templates keep their source PDF and field map together. Re-import the PDF to create a separate version." }, { status: 409 });
+    }
 
     let normalized: Record<string, unknown>;
     try {

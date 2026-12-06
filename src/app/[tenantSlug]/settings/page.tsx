@@ -2,14 +2,12 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { ssrCategoriesForTenant, ssrTenantBySlug, ssrTemplatesForTenant } from "@/lib/data/ssrQueries";
 import { TenantSettingsForm } from "@/components/TenantSettingsForm";
-import { TenantCategoriesSeedSection } from "@/components/TenantCategoriesSeedSection";
 import { TemplateManagementPanel } from "@/components/TemplateManagementPanel";
 import { DeferredDetailsSection } from "@/components/DeferredDetailsSection";
 import { FeatureSyncNotice } from "@/components/FeatureSyncNotice";
 import { RouteOfflineGate } from "@/components/RouteOfflineGate";
 import { SearchParamsBoundary } from "@/components/SearchParamsBoundary";
 import { TenantSettingsStaffSection } from "@/components/TenantSettingsStaffSection";
-import { BrandUsageCard } from "@/components/settings/BrandUsageCard";
 import { AccountSettingsPanel } from "@/components/settings/AccountSettingsPanel";
 import { SettingsPageClient } from "@/components/settings/SettingsPageClient";
 
@@ -72,7 +70,7 @@ export default async function TenantSettingsPage({
     return (
       <RouteOfflineGate
         title="Settings needs internet"
-        message="Brand settings, staff, categories, and template management are live-sync features. Open this page online so the route can load and keep its data cached for later offline use."
+        message="Brand settings, staff, folders, and form management sync with your workspace. Open this page online to load and update them."
         hint="The individual controls stay blocked offline so changes cannot drift out of sync."
         backHref={`/workspace/forms?tenantSlug=${encodeURIComponent(tenant.slug)}`}
         backLabel="Back to workspace"
@@ -80,7 +78,7 @@ export default async function TenantSettingsPage({
         <div className="flex flex-col gap-6">
           <FeatureSyncNotice
             title="Live database sync"
-            message="Brand settings, staff, categories, and template management are live-sync features. They can show cached data while offline, but changes need internet so they can update the database and stay in sync across devices."
+            message="Brand settings, staff, folders, and form management can show cached data offline. Changes need internet to sync across devices."
           />
 
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
@@ -99,10 +97,10 @@ export default async function TenantSettingsPage({
 
           <div className="flex flex-col gap-2 rounded-md border border-foreground/20 bg-background p-3 sm:flex-row sm:flex-wrap sm:items-center">
             <Link
-              href={`/${tenant.slug}/templates/new`}
+              href={`/${tenant.slug}/templates/import-document`}
               className="inline-flex h-9 w-full items-center justify-center rounded-md border border-foreground/20 px-3 text-sm hover:bg-foreground/5 sm:w-auto"
             >
-              Create custom form
+              Add a form
             </Link>
             <Link
               href={`/${tenant.slug}/templates/library`}
@@ -111,10 +109,6 @@ export default async function TenantSettingsPage({
               Import from library
             </Link>
           </div>
-
-          <DeferredDetailsSection title="Plan & usage" defaultOpen>
-            <BrandUsageCard tenantSlug={tenant.slug} />
-          </DeferredDetailsSection>
 
           <DeferredDetailsSection title="Brand profile" defaultOpen>
             <TenantSettingsForm tenant={tenant} tenantSlug={tenant.slug} />
@@ -126,10 +120,6 @@ export default async function TenantSettingsPage({
 
           <DeferredDetailsSection title="Form management">
             <TemplateManagementPanel tenantSlug={tenant.slug} templates={templates} />
-          </DeferredDetailsSection>
-
-          <DeferredDetailsSection title="Category tools">
-            <TenantCategoriesSeedSection tenantSlug={tenant.slug} />
           </DeferredDetailsSection>
 
           <SearchParamsBoundary>

@@ -29,8 +29,11 @@
 # misc
 .DS_Store
 *.pem
+/public/pdf.worker.min.mjs
+/public/pdf.mjs
 
 # debug
+/debug/
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*

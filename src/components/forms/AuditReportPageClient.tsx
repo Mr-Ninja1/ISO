@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { Loader2 } from "lucide-react";
@@ -24,6 +25,11 @@ import {
 import type { FormSchemaV1 } from "@/types/forms";
 import { normalizeFormSchema } from "@/lib/normalizeFormSchema";
 import { recommendedPdfOrientationForColumns } from "@/lib/formFieldConstants";
+
+const SubmittedPdfPreview = dynamic(
+  () => import("@/components/forms/SubmittedPdfPreview").then((module) => module.SubmittedPdfPreview),
+  { loading: () => <div className="rounded-md border border-foreground/15 bg-background p-4 text-sm text-foreground/65">Opening PDF…</div> }
+);
 
 export type { AuditReportData };
 
@@ -60,8 +66,13 @@ export function AuditReportPageClient({
   const userId = user?.id || session?.user?.id || null;
 
   const [audit, setAudit] = useState<AuditReportData | null>(null);
+  const [documentPdfUrl, setDocumentPdfUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+
+  useEffect(() => () => {
+    if (documentPdfUrl) URL.revokeObjectURL(documentPdfUrl);
+  }, [documentPdfUrl]);
 
   useEffect(() => {
     if (!tenantSlug || !auditId) {
@@ -156,6 +167,28 @@ export function AuditReportPageClient({
           },
         };
 
+        if (next.documentPdf) {
+          const pdfUrl = new URL(apiUrl("/api/audit/document-pdf"));
+          pdfUrl.searchParams.set("tenantSlug", tenantSlug);
+          pdfUrl.searchParams.set("submissionId", auditId);
+          const pdfResponse = await fetch(pdfUrl.toString(), {
+            headers: { Authorization: `Bearer ${accessToken}` },
+          });
+          if (!pdfResponse.ok) {
+            const pdfError = await pdfResponse.json().catch(() => ({})) as { error?: string };
+            throw new Error(pdfError.error || "Could not open the submitted PDF.");
+          }
+          const objectUrl = URL.createObjectURL(await pdfResponse.blob());
+          if (cancelled) {
+            URL.revokeObjectURL(objectUrl);
+            return;
+          }
+          setDocumentPdfUrl(objectUrl);
+          setAudit(next);
+          setError("");
+          return;
+        }
+
         const withSchema =
           next.template.schema || !next.templateId
             ? next
@@ -168,7 +201,7 @@ export function AuditReportPageClient({
       } catch (err: unknown) {
         if (cancelled) return;
         const message = err instanceof Error ? err.message : "Failed to load report";
-        if (!localDisplayable) setError(message);
+        if (!localDisplayable || fromList?.documentPdf) setError(message);
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -238,6 +271,28 @@ export function AuditReportPageClient({
         <Link href={buildTenantHref(tenantSlug, "audits")} className="text-sm underline">
           Back to stored forms
         </Link>
+      </div>
+    );
+  }
+
+  if (audit.documentPdf) {
+    return (
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h1 className="text-lg font-semibold">{audit.template.title}</h1>
+            <p className="text-xs text-foreground/60">{audit.documentFilename || "Completed PDF"}{audit.archivePending ? " · Waiting for Google Drive" : ""}</p>
+          </div>
+          {documentPdfUrl ? <a href={documentPdfUrl} download={audit.documentFilename || "submitted-form.pdf"} className="inline-flex h-9 items-center rounded-md bg-foreground px-3 text-sm font-medium text-background">Download PDF</a> : null}
+        </div>
+        {documentPdfUrl ? (
+          <SubmittedPdfPreview url={documentPdfUrl} />
+        ) : (
+          <div className="rounded-md border border-foreground/20 bg-background p-4 text-sm text-foreground/70">
+            {offline ? "This PDF is not saved on this device. Reconnect to open it." : error || "Loading submitted PDF…"}
+          </div>
+        )}
+        <Link href={buildTenantHref(tenantSlug, "audits")} className="self-start text-sm underline">Back to submitted forms</Link>
       </div>
     );
   }

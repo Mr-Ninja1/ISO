@@ -75,7 +75,11 @@ export async function POST(req: Request) {
     const svc = createServiceRoleSupabase();
     const { data: archiveRows } = svc ? await svc.from("audit_archives").select("id,drive_file_id").eq("tenant_id", tenant.id).in("id", uniqueIds) : { data: [] };
     const archivedIds = (archiveRows || []).map((row) => row.id as string);
-    if (!liveOwnedIds.length && !archivedIds.length) {
+    const { data: documentRows } = svc
+      ? await svc.from("document_submission_archives").select("id,drive_file_id,storage_key").eq("tenant_id", tenant.id).in("id", uniqueIds)
+      : { data: [] };
+    const documentIds = (documentRows || []).map((row) => row.id as string);
+    if (!liveOwnedIds.length && !archivedIds.length && !documentIds.length) {
       return NextResponse.json({ error: "No matching submissions found for this brand" }, { status: 404 });
     }
 
@@ -94,10 +98,35 @@ export async function POST(req: Request) {
       if (archiveDeleteError) return NextResponse.json({ error: archiveDeleteError.message }, { status: 500 });
     }
 
+    if (documentIds.length) {
+      if (!svc) return NextResponse.json({ error: "PDF archive storage is unavailable" }, { status: 503 });
+      const driveDocuments = (documentRows || []).filter((item) => item.drive_file_id);
+      if (driveDocuments.length) {
+        const { data: integration } = await svc.from("tenant_google_drive_archives")
+          .select("refresh_token_encrypted").eq("tenant_id", tenant.id).maybeSingle();
+        if (!integration) return NextResponse.json({ error: "Reconnect Google Drive before deleting archived PDFs" }, { status: 503 });
+        try {
+          const refreshToken = decryptArchiveCredential(integration.refresh_token_encrypted as string);
+          for (const item of driveDocuments) await deleteDriveArchiveFile(refreshToken, item.drive_file_id as string);
+        } catch (error) {
+          const message = error instanceof Error ? error.message : "Could not delete archived PDFs from Google Drive";
+          return NextResponse.json({ error: message }, { status: 502 });
+        }
+      }
+      const temporaryKeys = (documentRows || []).map((item) => item.storage_key as string | null).filter((key): key is string => Boolean(key));
+      if (temporaryKeys.length) {
+        const { error: removeError } = await svc.storage.from("document-submissions").remove(temporaryKeys);
+        if (removeError) return NextResponse.json({ error: removeError.message }, { status: 500 });
+      }
+      const { error: documentDeleteError } = await svc.from("document_submission_archives").delete()
+        .eq("tenant_id", tenant.id).in("id", documentIds);
+      if (documentDeleteError) return NextResponse.json({ error: documentDeleteError.message }, { status: 500 });
+    }
+
     const { error: deleteErr } = liveOwnedIds.length ? await sb.from("audit_logs").delete().in("id", liveOwnedIds) : { error: null };
     if (deleteErr) return NextResponse.json({ error: deleteErr.message }, { status: 500 });
 
-    const ownedIds = [...liveOwnedIds, ...archivedIds];
+    const ownedIds = [...liveOwnedIds, ...archivedIds, ...documentIds];
 
     await recordActivity(sb, {
       tenantId: tenant.id,

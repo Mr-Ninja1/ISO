@@ -183,12 +183,33 @@ export function writeBrowserSupabaseSession(session: Session) {
   if (typeof window === "undefined") return;
 
   try {
+    const mobileShell = isCapacitorNativeApp() ||
+      window.localStorage.getItem(ISO_MOBILE_SHELL_LS_KEY) === "1" ||
+      window.localStorage.getItem(ISO_MOBILE_SHELL_LS_KEY) === "capacitor";
+    if (!mobileShell) return;
+
     markCapacitorShell();
     safeLocalStorageSetItem(browserSupabaseAuthStorageKey(), JSON.stringify(session));
-    safeLocalStorageSetItem(ISO_MOBILE_SHELL_LS_KEY, "1");
   } catch {
     // ignore storage failures
   }
+}
+
+/** A separate cookie-backed client lets sign-out clear old web sessions even if this tab
+ * was initialized in the mobile localStorage mode by an earlier app version. */
+export function createCookieAuthClient() {
+  return createBrowserClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    {
+      isSingleton: false,
+      auth: {
+        persistSession: true,
+        autoRefreshToken: true,
+        detectSessionInUrl: false,
+      },
+    },
+  );
 }
 
 /** Same rule as mobile `getSupabaseAuthStorageKey()` so injected tokens are read by the web client. */

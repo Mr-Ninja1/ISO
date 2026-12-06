@@ -121,7 +121,7 @@ export function CategoriesPageClient({ routeSlug }: { routeSlug: string }) {
         }),
         fetch(categoriesUrl.toString(), { headers }).then(async (res) => {
           const json = await res.json().catch(() => ({}));
-          if (!res.ok) throw new Error(json?.error || `Failed to load categories (${res.status})`);
+          if (!res.ok) throw new Error(json?.error || `Failed to load folders (${res.status})`);
           return (json.categories || []) as Array<{ id: string; name: string; sortOrder?: number }>;
         }),
       ])
@@ -148,7 +148,7 @@ export function CategoriesPageClient({ routeSlug }: { routeSlug: string }) {
         })
         .catch((err: unknown) => {
           if (cancelled) return;
-          if (!tenant) setError(err instanceof Error ? err.message : "Failed to load categories");
+          if (!tenant) setError(err instanceof Error ? err.message : "Failed to load folders");
         })
         .finally(() => {
           if (!cancelled) setLoading(false);
@@ -179,7 +179,7 @@ export function CategoriesPageClient({ routeSlug }: { routeSlug: string }) {
     return (
       <div className="flex items-center gap-2 text-sm text-foreground/70">
         <Loader2 className="h-4 w-4 animate-spin" />
-        Loading categories...
+        Loading folders...
       </div>
     );
   }
@@ -200,8 +200,8 @@ export function CategoriesPageClient({ routeSlug }: { routeSlug: string }) {
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
         <div className="flex flex-col gap-1">
-          <h2 className="text-xl font-semibold">Form Categories</h2>
-          <p className="text-sm text-foreground/70">Organize your audit forms by category</p>
+          <h2 className="text-xl font-semibold">Form folders</h2>
+          <p className="text-sm text-foreground/70">Organize your forms into folders</p>
         </div>
         <Link
           className="text-sm underline sm:text-right"

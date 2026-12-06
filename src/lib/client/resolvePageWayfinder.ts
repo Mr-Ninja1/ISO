@@ -15,7 +15,6 @@ export function resolvePageWayfinder(
   if (!pathname || !tenantSlug) return null;
 
   const workspaceHref = buildWorkspaceFormsHref(tenantSlug);
-  const adminHref = `/workspace?tenantSlug=${encodeURIComponent(tenantSlug)}&view=admin`;
   const auditsHref = buildTenantHref(tenantSlug, "audits");
 
   if (pathname === auditsHref || /\/audits\/?$/.test(pathname)) {
@@ -43,7 +42,7 @@ export function resolvePageWayfinder(
     pathname.includes("/dashboard") ||
     pathname.includes("/corrective-actions")
   ) {
-    return { backHref: adminHref, backLabel: "Admin", workspaceHref };
+    return { backHref: workspaceHref, backLabel: "Workspace", workspaceHref };
   }
 
   return { backHref: workspaceHref, backLabel: "Workspace", workspaceHref };

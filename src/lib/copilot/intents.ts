@@ -142,20 +142,20 @@ const INTENTS: IntentMatch[] = [
     ],
     build: ({ tenantSlug, caps }) => ({
       message: caps.canCreateForms
-        ? "I can take you to the form builder. Use **Create with AI** to describe your form, or build manually from a blank canvas."
+        ? "I can take you to Add a form. Upload a PDF or photo, review it, then save it to your workspace."
         : "Form creation needs manager or admin access. Ask your brand admin to create forms, or request a higher role.",
       actions: caps.canCreateForms
         ? [
             {
               type: "navigate",
-              label: "Open form builder",
-              href: `/${tenantSlug}/templates/new`,
+              label: "Add a form",
+              href: `/${tenantSlug}/templates/import-document`,
             },
           ]
         : [],
       suggestions: [
-        "Daily fridge temperature log with 12 rows",
-        "Kitchen closing checklist with photo evidence",
+        "How do I add a PDF form?",
+        "How do I choose a folder?",
       ],
     }),
   },
@@ -263,8 +263,8 @@ const INTENTS: IntentMatch[] = [
       if (caps.canCreateForms) {
         actions.push({
           type: "navigate",
-          label: "Create with AI",
-          href: `/${tenantSlug}/templates/new`,
+          label: "Add a form",
+          href: `/${tenantSlug}/templates/import-document`,
         });
       }
       if (caps.canAccessSettings) {
@@ -452,7 +452,7 @@ const INTENTS: IntentMatch[] = [
     patterns: [/library/i, /import/i, /template library/i],
     build: ({ tenantSlug, caps }) => ({
       message: caps.canCreateForms
-        ? "Import ready-made forms from the library, then customise fields in the builder."
+        ? "Choose a ready-made form from the library and add it to your workspace."
         : "The template library is available to managers and admins.",
       actions: caps.canCreateForms
         ? [
@@ -469,20 +469,20 @@ const INTENTS: IntentMatch[] = [
     patterns: [/column/i, /table/i, /how many columns/i, /grid/i],
     build: ({ tenantSlug, caps }) => ({
       message:
-        "Table forms can use as many meaningful columns as the source requires. Wide tables scroll horizontally in the builder, and PDF export fits every column automatically.",
+        "When you upload a wide form, the preview keeps its page orientation and table structure so you can review it before saving.",
       actions: caps.canCreateForms
-        ? [{ type: "navigate", label: "Create a table form", href: `/${tenantSlug}/templates/new` }]
+        ? [{ type: "navigate", label: "Add a form", href: `/${tenantSlug}/templates/import-document` }]
         : [],
-      suggestions: ["Daily fridge log with 12 rows", "Kitchen checklist with photo column"],
+      suggestions: ["How do I upload a PDF form?", "How do I choose a folder?"],
     }),
   },
   {
     patterns: [/photo/i, /picture/i, /evidence/i, /attach/i],
     build: ({ tenantSlug, caps }) => ({
       message:
-        "Add **photo evidence** fields in the builder, or attach a photo/PDF when using AI form creation — I'll read the layout and draft columns for you.",
+        "Upload a clear photo or PDF of the form to add it to your workspace.",
       actions: caps.canCreateForms
-        ? [{ type: "navigate", label: "Create with AI", href: `/${tenantSlug}/templates/new` }]
+        ? [{ type: "navigate", label: "Add a form", href: `/${tenantSlug}/templates/import-document` }]
         : [],
     }),
   },
@@ -490,13 +490,13 @@ const INTENTS: IntentMatch[] = [
     patterns: [/checklist/i, /questionnaire/i, /inspection/i, /temperature/i, /temp log/i, /fridge/i, /haccp/i],
     build: ({ tenantSlug, caps }) => ({
       message:
-        "Describe your form in detail — form type, rows, columns, signatures, photo evidence. Example: *Daily fridge log: 12 rows, columns Date | Temp °C | Initials | Signature*.",
+        "Upload a blank PDF or a clear photo of the form. You can also choose a ready-made form from the library.",
       actions: caps.canCreateForms
-        ? [{ type: "navigate", label: "Create with AI", href: `/${tenantSlug}/templates/new` }]
+        ? [{ type: "navigate", label: "Add a form", href: `/${tenantSlug}/templates/import-document` }]
         : [],
       suggestions: [
-        "Kitchen opening checklist: 15 rows, OK? | Notes | Photo",
-        "Staff feedback questionnaire: 8 yes/no and text questions",
+        "How do I upload a PDF form?",
+        "How do I choose a folder?",
       ],
     }),
   },
@@ -526,7 +526,7 @@ const HELP_TOPICS: Array<{ keywords: string[]; title: string; body: string }> = 
   {
     keywords: ["column", "table", "wide", "pdf clip"],
     title: "Wide tables in PDF",
-    body: "Tables can use as many meaningful columns as the source requires. Wide tables scroll horizontally in the builder, and PDF export fits every column automatically.",
+    body: "Wide forms keep their page orientation. Review the preview before saving, and use landscape PDF output for wide submitted forms where available.",
   },
   {
     keywords: ["role", "permission", "admin", "manager"],
@@ -536,7 +536,7 @@ const HELP_TOPICS: Array<{ keywords: string[]; title: string; body: string }> = 
   {
     keywords: ["ai", "gemini", "generate"],
     title: "AI form creation",
-    body: "Describe your form or attach a photo — AI drafts the layout in seconds. You get free credits every month; upgrade for unlimited generations.",
+    body: "Add a form by uploading a PDF or photo of a blank form. Review the generated form, choose a folder, and save it to your workspace.",
   },
 ];
 
@@ -696,7 +696,7 @@ const IN_SCOPE_FALLBACK =
   /\b(form|template|audit|saved|submitted|submission|categor|staff|setting|workspace|dashboard|pdf|export|brand|inspection|checklist|corrective|storage|usage|plan|offline|sync|logo|library|report|share|role|admin|manager|find|looking|need|want|check|show|where|how|help)\b/i;
 
 export function screenContextLabel(pathname: string): string {
-  if (pathname.includes("/templates/new")) return "Form builder";
+  if (pathname.includes("/templates/import-document")) return "Add a form";
   if (pathname.includes("/templates")) return "Templates";
   if (pathname.includes("/audits")) return "Saved forms";
   if (pathname.includes("/categories")) return "Categories";

@@ -112,16 +112,16 @@ const FUZZY_TOPICS: FuzzyTopic[] = [
     minScore: 2,
     build: ({ tenantSlug, caps }) => ({
       message: caps.canCreateForms
-        ? "It sounds like you want to **create a form**. Open the builder and use **Create with AI** to describe it, or start from a blank canvas."
+        ? "It sounds like you want to add a form. Upload a PDF or photo, review it, then save it to your workspace."
         : "Form creation needs manager or admin access. Ask your brand admin, or I can show you where to view existing forms.",
       actions: caps.canCreateForms
         ? [
             {
               type: "navigate",
-              label: "Open form builder",
-              href: `/${tenantSlug}/templates/new`,
+              label: "Add a form",
+              href: `/${tenantSlug}/templates/import-document`,
             },
-            { type: "navigate", label: "Template library", href: `/${tenantSlug}/templates/library` },
+            { type: "navigate", label: "Choose from form library", href: `/${tenantSlug}/templates/library` },
           ]
         : [
             {
@@ -149,7 +149,7 @@ const FUZZY_TOPICS: FuzzyTopic[] = [
       actions: caps.canManageCategories
         ? [{ type: "navigate", label: "Open categories", href: `/${tenantSlug}/categories` }]
         : [],
-      suggestions: ["How do I add a category?", "Create a form", "Open workspace"],
+      suggestions: ["How do I add a category?", "Add a form", "Open workspace"],
     }),
   },
   {
@@ -374,8 +374,8 @@ export function buildContextualFallback(
     if (ctx.caps.canCreateForms) {
       screenActions.push({
         type: "navigate" as const,
-        label: "Create form",
-        href: `/${ctx.tenantSlug}/templates/new`,
+        label: "Add a form",
+        href: `/${ctx.tenantSlug}/templates/import-document`,
       });
     }
   } else if (ctx.pathname.includes("/workspace")) {

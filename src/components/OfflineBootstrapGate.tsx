@@ -6,6 +6,7 @@ import { ArrowRight, Database, LogOut, ShieldCheck, Sparkles, Wifi } from 'lucid
 import { WorkspaceLoadingShell } from '@/components/WorkspaceLoadingShell';
 import { useAuth } from '@/components/AuthProvider';
 import { getWorkspaceAccessToken } from '@/lib/client/sessionAccessToken';
+import { apiUrl } from '@/lib/client/apiBase';
 import { isAppOffline } from '@/lib/client/appOffline';
 import {
   isOfflineBootstrapComplete,
@@ -231,6 +232,7 @@ export function OfflineBootstrapGate({ children }: { children: React.ReactNode }
    * skip the blocking gate and leave category tabs fetching over the network.
    */
   const hasPaintedReadyCacheRef = useRef(false);
+  const activeBootstrapIdentityRef = useRef(`${userId || 'anon'}:${tenantSlug || ''}`);
 
   const startBootstrap = useCallback(async () => {
     if (!tenantSlug || !accessToken) return;
@@ -263,18 +265,55 @@ export function OfflineBootstrapGate({ children }: { children: React.ReactNode }
       if (runId !== runIdRef.current) return;
       const message = err instanceof Error ? err.message : 'Download failed';
       if (/tenant not found/i.test(message)) {
+        let rememberedTenant = '';
         try {
+          rememberedTenant = localStorage.getItem('lastTenantSlug') || '';
           localStorage.removeItem('lastTenantSlug');
         } catch {
           // ignore localStorage errors
         }
-        if (pathname?.startsWith('/workspace')) {
+        try {
+          const tenantResponse = await fetch(apiUrl('/api/tenants'), {
+            headers: { Authorization: `Bearer ${accessToken}` },
+          });
+          const tenantJson = await tenantResponse.json().catch(() => ({}));
+          if (runId !== runIdRef.current) return;
+          if (!tenantResponse.ok) {
+            throw new Error(tenantJson?.error || 'Could not load workspaces for this account.');
+          }
+
+          const tenants: Array<{ slug: string }> = Array.isArray(tenantJson?.tenants)
+            ? tenantJson.tenants.filter((item: unknown): item is { slug: string } =>
+                Boolean(item && typeof item === 'object' && typeof (item as { slug?: unknown }).slug === 'string')
+              )
+            : [];
+          const nextTenant =
+            tenants.find((item) => item.slug !== tenantSlug && item.slug === rememberedTenant) ||
+            tenants.find((item) => item.slug !== tenantSlug) ||
+            tenants[0];
+
           hasPaintedReadyCacheRef.current = true;
           setReady(true);
           setError('');
-          router.replace('/workspace');
-          return;
+          if (nextTenant && nextTenant.slug !== tenantSlug) {
+            try {
+              localStorage.setItem('lastTenantSlug', nextTenant.slug);
+            } catch {
+              // ignore localStorage errors
+            }
+            router.replace(`/workspace?tenantSlug=${encodeURIComponent(nextTenant.slug)}`);
+          } else if (!tenants.length) {
+            router.replace('/onboarding');
+          } else {
+            setError('This account still lists this workspace, but its data could not be found. Sign out and choose the account linked to your workspace, or ask your workspace admin for help.');
+            setReady(false);
+          }
+        } catch (recoveryError: unknown) {
+          if (runId !== runIdRef.current) return;
+          setError(recoveryError instanceof Error ? recoveryError.message : 'Could not find a workspace for this account.');
+          setReady(false);
         }
+        return;
       }
       setError(message);
       // Keep the shell usable after a ready cache has painted; only hard-block on first-run.
@@ -284,9 +323,9 @@ export function OfflineBootstrapGate({ children }: { children: React.ReactNode }
         setReady(false);
       }
     } finally {
-      bootstrapInFlightRef.current = false;
+      if (runId === runIdRef.current) bootstrapInFlightRef.current = false;
     }
-  }, [accessToken, pathname, router, tenantSlug, userId]);
+  }, [accessToken, router, tenantSlug, userId]);
 
   const startBootstrapRef = useRef(startBootstrap);
   startBootstrapRef.current = startBootstrap;
@@ -305,6 +344,22 @@ export function OfflineBootstrapGate({ children }: { children: React.ReactNode }
       window.removeEventListener('offline', update);
     };
   }, []);
+
+  useLayoutEffect(() => {
+    const nextIdentity = `${userId || 'anon'}:${tenantSlug || ''}`;
+    if (activeBootstrapIdentityRef.current === nextIdentity) return;
+
+    activeBootstrapIdentityRef.current = nextIdentity;
+    runIdRef.current += 1;
+    bootstrapInFlightRef.current = false;
+    autoStartKeyRef.current = null;
+    const readyCache = Boolean(user && tenantSlug && offlineCacheLooksReady(userId, tenantSlug));
+    hasPaintedReadyCacheRef.current = readyCache;
+    setReady(!user || skip || !tenantSlug || !needsBootstrap || readyCache);
+    setError('');
+    setSigningOut(false);
+    setProgress({ stage: 'workspace', label: 'Starting download...', percent: 0 });
+  }, [userId, tenantSlug, user, skip, needsBootstrap]);
 
   // Layout effect: decide block vs paint before the browser paints an uncached workspace.
   useLayoutEffect(() => {

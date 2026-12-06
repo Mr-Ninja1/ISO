@@ -55,10 +55,10 @@ export function buildSpotlightWelcome(opts: {
   if (caps.canCreateForms) {
     pool.push({
       id: "ai-form",
-      label: "Create with AI",
+      label: "Add a form",
       description: "Describe a checklist — I'll guide you",
-      href: `/${tenantSlug}/templates/new`,
-      prompt: "Walk me through creating a form with AI step by step",
+      href: `/${tenantSlug}/templates/import-document`,
+      prompt: "How do I upload a form?",
     });
   }
 

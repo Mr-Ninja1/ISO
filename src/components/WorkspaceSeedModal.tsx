@@ -77,7 +77,7 @@ export function WorkspaceSeedModal({
           <div>
             <h2 className="text-lg font-semibold">Setup Workspace</h2>
             <p className="mt-1 text-sm text-foreground/70">
-              Choose suggested categories and/or add your own.
+              Choose suggested folders and/or add your own.
             </p>
           </div>
           <button
@@ -94,11 +94,11 @@ export function WorkspaceSeedModal({
 
         <div className="mt-4 space-y-4">
           <div className="space-y-2">
-            <div className="text-sm font-medium">Suggested Categories</div>
+            <div className="text-sm font-medium">Suggested folders</div>
             {loadingSuggestions ? (
               <div className="flex items-center gap-2 rounded-md border border-foreground/20 bg-background p-3 text-sm text-foreground/70">
                 <Loader2 className="h-4 w-4 animate-spin" />
-                Loading suggested categories...
+                Loading suggested folders...
               </div>
             ) : suggestions.length ? (
               <div className="grid grid-cols-2 gap-2">
@@ -123,13 +123,13 @@ export function WorkspaceSeedModal({
               </div>
             ) : (
               <div className="rounded-md border border-foreground/20 bg-background p-3 text-sm text-foreground/70">
-                No suggested categories configured yet.
+              No suggested folders configured yet.
               </div>
             )}
           </div>
 
           <div className="space-y-2">
-            <div className="text-sm font-medium">Add Custom Category</div>
+            <div className="text-sm font-medium">Add a custom folder</div>
             <div className="flex gap-2">
               <input
                 value={customName}

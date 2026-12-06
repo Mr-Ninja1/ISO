@@ -18,7 +18,7 @@ export const COPILOT_ROTATING_HINTS: CopilotHint[] = [
   },
   {
     id: "ai-form",
-    text: "Describe a checklist or attach a photo — I'll walk you to AI form builder.",
+    text: "Describe a checklist or attach a photo — I'll walk you to document form creation.",
     requires: "canCreateForms",
   },
   {
@@ -109,13 +109,13 @@ export function getContextualWelcome(
 ): { message: string; suggestions: string[] } {
   const name = brandName ? ` for **${brandName}**` : "";
 
-  if (pathname.includes("/templates/new")) {
+  if (pathname.includes("/templates/new") || pathname.includes("/templates/import-document")) {
     return {
-      message: `You're in the form builder${name}. I can walk you through **Create with AI**, table columns, signatures, photo evidence, or jump to your template library.`,
+      message: `You're adding a form${name}. Upload a PDF or photo, review the result, and save it to your workspace.`,
       suggestions: [
-        "How does AI form creation work?",
-        "Example prompt for a fridge temperature log",
-        "Take me to saved forms",
+        "What files can I upload?",
+        "How do I choose a folder?",
+        "Take me to my forms",
       ],
     };
   }
@@ -134,7 +134,7 @@ export function getContextualWelcome(
   if (pathname.includes("/categories")) {
     return {
       message: `Categories organise your workspace${name}. I can show you how to add one, assign forms, or reorder them.`,
-      suggestions: ["How do I add a category?", "Create a form with AI", "Back to workspace"],
+      suggestions: ["How do I add a category?", "Add a form", "Back to workspace"],
     };
   }
   if (pathname.includes("/workspace")) {
@@ -144,14 +144,14 @@ export function getContextualWelcome(
     return {
       message: `Welcome to your workspace${name}.${adminPitch} Ask me to fill a form, find submissions, or explain offline mode.`,
       suggestions: caps.canCreateForms
-        ? ["Tour the HSE console", "Create a form with AI", "Where are saved forms?"]
+        ? ["Tour the HSE console", "Add a form", "Where are saved forms?"]
         : ["Fill a form", "Where are saved forms?", "How does offline work?"],
     };
   }
   if (pathname.includes("/dashboard")) {
     return {
       message: `Dashboard${name} — compliance metrics, today's activity, and trends. I can explain any chart or take you to templates and corrective actions.`,
-      suggestions: ["Forms submitted today?", "Open corrective actions", "Create a form"],
+      suggestions: ["Forms submitted today?", "Open corrective actions", "Add a form"],
     };
   }
   if (pathname.includes("/activity")) {
@@ -176,7 +176,7 @@ export function getContextualWelcome(
   return {
     message: `Hi — I'm **ISO Pro AI**, your ISO Pro guide${name}. I know ${roleHint}. What would you like to do first?`,
     suggestions: caps.canCreateForms
-      ? ["Give me a quick product tour", "Create a form with AI", "Where are saved forms?"]
+      ? ["Give me a quick product tour", "Add a form", "Where are saved forms?"]
       : ["What can I do here?", "Fill a form", "Where are saved forms?"],
   };
 }

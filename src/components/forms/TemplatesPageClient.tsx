@@ -91,7 +91,7 @@ export function TemplatesPageClient({ routeSlug }: { routeSlug: string }) {
 
     if (!accessToken || offline) {
       setLoading(false);
-      if (!cached) setError("Templates are not cached on this device yet. Connect once to download them.");
+      if (!cached) setError("Forms are not cached on this device yet. Connect once to download them.");
       return;
     }
 
@@ -145,12 +145,12 @@ export function TemplatesPageClient({ routeSlug }: { routeSlug: string }) {
   }, [templates]);
 
   const workspaceHref = buildWorkspaceFormsHref(tenantSlug);
-  const createHref = buildTenantHref(tenantSlug, "templates/new");
+  const importDocumentHref = buildTenantHref(tenantSlug, "templates/import-document");
 
   if (!tenantSlug) {
     return (
       <div className="rounded-md border border-foreground/20 p-4 text-sm text-foreground/70">
-        Select a brand from the workspace to browse templates.
+        Select a brand from the workspace to browse forms.
       </div>
     );
   }
@@ -159,7 +159,7 @@ export function TemplatesPageClient({ routeSlug }: { routeSlug: string }) {
     return (
       <div className="flex items-center gap-2 rounded-md border border-foreground/20 bg-foreground/5 px-3 py-4 text-sm text-foreground/70">
         <Loader2 className="h-4 w-4 animate-spin" />
-        Loading templates…
+        Loading forms…
       </div>
     );
   }
@@ -179,15 +179,15 @@ export function TemplatesPageClient({ routeSlug }: { routeSlug: string }) {
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
         <div>
-          <h2 className="text-xl font-semibold">Templates</h2>
+          <h2 className="text-xl font-semibold">Forms</h2>
           <p className="text-sm text-foreground/70">Open a form to fill it, or create a new one.</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <SoftNavLink
-            href={createHref}
+            href={importDocumentHref}
             className="inline-flex h-9 items-center justify-center rounded-md bg-foreground px-3 text-sm font-medium text-background"
           >
-            Create form
+            Add a form
           </SoftNavLink>
           <SoftNavLink
             href={workspaceHref}
@@ -241,7 +241,7 @@ export function TemplatesPageClient({ routeSlug }: { routeSlug: string }) {
 
         {templates.length === 0 ? (
           <div className="rounded-md border border-foreground/20 bg-background p-4 text-sm text-foreground/70">
-            No templates yet. Create a form to get started.
+            No forms yet. Add a form to get started.
           </div>
         ) : null}
       </div>

@@ -1,13 +1,8 @@
 import { createClient } from "@/lib/auth";
 import { isCapacitorNativeApp } from "@/lib/capacitor/runtime";
 import { apiUrl } from "@/lib/client/apiBase";
-import { fetchNavCapabilities } from "@/lib/client/navCapabilities";
 import { isPlatformDeveloperSession } from "@/lib/client/platformDeveloperSession";
-import {
-  fetchUserTenantsViaSupabase,
-  resolveStaffTenantSlugViaSupabase,
-  tenantHasAdminRoutes,
-} from "@/lib/client/userTenants";
+import { resolveStaffTenantSlugViaSupabase } from "@/lib/client/userTenants";
 
 export type PostLoginRoute = {
   path: string;
@@ -81,15 +76,7 @@ async function resolvePostLoginRouteNative(
       // ignore
     }
 
-    const tenants = await fetchUserTenantsViaSupabase(supabase).catch(() => []);
-    const tenant = tenants.find((item) => item.slug === tenantSlug);
-    if (tenant && tenantHasAdminRoutes(tenant)) {
-      return {
-        path: `/workspace?tenantSlug=${encodeURIComponent(tenantSlug)}&view=admin`,
-      };
-    }
-
-    return { path: `/workspace?tenantSlug=${encodeURIComponent(tenantSlug)}` };
+    return { path: `/workspace?tenantSlug=${encodeURIComponent(tenantSlug)}&view=forms` };
   }
 
   clearTenantSessionHints();
@@ -118,14 +105,7 @@ export async function resolvePostLoginRoute(
         // ignore
       }
 
-      const caps = await fetchNavCapabilities(accessToken, tenantSlug).catch(() => null);
-      if (caps?.canSeeAdminRoutes) {
-        return {
-          path: `/workspace?tenantSlug=${encodeURIComponent(tenantSlug)}&view=admin`,
-        };
-      }
-
-      return { path: `/workspace?tenantSlug=${encodeURIComponent(tenantSlug)}` };
+      return { path: `/workspace?tenantSlug=${encodeURIComponent(tenantSlug)}&view=forms` };
     }
 
     clearTenantSessionHints();

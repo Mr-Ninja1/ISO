@@ -64,6 +64,9 @@ export function buildReportFromListCache(
     tenant: { name: tenantSlug, slug: tenantSlug, logoUrl: null },
     template: { title: row.template.title || "Form", schema: null },
     templateId: row.templateId,
+    documentPdf: row.documentPdf,
+    documentFilename: row.filename,
+    archivePending: row.archivePending,
   };
 }
 

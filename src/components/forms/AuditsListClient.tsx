@@ -55,6 +55,7 @@ function SavedFormRowActions({
   tenantSlug,
   auditId,
   templateId,
+  documentPdf = false,
   layout,
   canDelete,
   onDelete,
@@ -62,6 +63,7 @@ function SavedFormRowActions({
   tenantSlug: string;
   auditId: string;
   templateId?: string;
+  documentPdf?: boolean;
   layout: "row" | "menu";
   canDelete?: boolean;
   onDelete?: () => void;
@@ -108,7 +110,7 @@ function SavedFormRowActions({
     navigateWithFeedback(router, reportPath, "push", { silent: true });
   }
 
-  const viewLabel = busy ? "Opening…" : "View report";
+  const viewLabel = busy ? "Opening…" : documentPdf ? "View PDF" : "View report";
 
   if (layout === "menu") {
     return (
@@ -887,7 +889,9 @@ export function AuditsListClient({
                     <div className="min-w-0">
                       <div className="line-clamp-2 font-semibold leading-snug">
                         {row.template.title}
+                        {row.documentPdf ? <span className="ml-2 rounded-full bg-blue-50 px-2 py-0.5 text-[10px] text-blue-700">PDF</span> : null}
                         {row.archived ? <span className="ml-2 rounded-full bg-foreground/5 px-2 py-0.5 text-[10px] text-foreground/55">Drive archive</span> : null}
+                        {row.archivePending ? <span className="ml-2 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] text-amber-800">Waiting for Drive</span> : null}
                       </div>
                       <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-foreground/55">
                         Submitted{" "}
@@ -911,6 +915,7 @@ export function AuditsListClient({
                       tenantSlug={activeTenantSlug}
                       auditId={row.id}
                       templateId={row.templateId}
+                      documentPdf={row.documentPdf}
                       layout="row"
                       canDelete={
                         canDeleteAudits &&

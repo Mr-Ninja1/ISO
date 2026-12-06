@@ -57,7 +57,7 @@ export async function POST(req: Request) {
         .eq("id", categoryId)
         .eq("tenant_id", tenant.id)
         .maybeSingle();
-      if (ce || !cat) return NextResponse.json({ error: "Category not found" }, { status: 404 });
+      if (ce || !cat) return NextResponse.json({ error: "Folder not found" }, { status: 404 });
     }
 
     const { data: template, error: tplErr } = await sb

@@ -178,8 +178,8 @@ export function CategoriesManager({ tenant }: Props) {
   if (offline) {
     return (
       <OfflineRouteBlock
-        title="Categories need internet"
-        message="Category changes update live brand forms, so this screen is disabled offline. Connect once to manage categories and keep them cached locally."
+        title="Folders need internet"
+        message="Folder changes update live workspace forms, so this screen is disabled offline. Connect once to manage folders and keep them cached locally."
         backHref={`/workspace/forms?tenantSlug=${encodeURIComponent(tenant.slug)}`}
         backLabel="Back to workspace"
       />
@@ -218,7 +218,7 @@ export function CategoriesManager({ tenant }: Props) {
           },
         });
         setNewCategoryName("");
-        setMessage("Offline: category queued and will sync automatically.");
+        setMessage("Offline: folder queued and will sync automatically.");
         return;
       }
 
@@ -236,13 +236,13 @@ export function CategoriesManager({ tenant }: Props) {
 
       if (!response.ok) {
         const data = await response.json();
-        throw new Error(data.error || "Failed to create category");
+        throw new Error(data.error || "Failed to create folder");
       }
 
       const newCategory = await response.json();
       setCategories([...categories, newCategory]);
       setNewCategoryName("");
-      setMessage("Category created!");
+      setMessage("Folder created.");
       patchWorkspaceCategoryCaches(session?.user?.id ?? null, tenant.slug, {
         id: newCategory.id,
         name: newCategory.name,
@@ -282,9 +282,9 @@ export function CategoriesManager({ tenant }: Props) {
           },
         });
         setNewCategoryName("");
-        setMessage("Offline: category queued and will sync automatically.");
+        setMessage("Offline: folder queued and will sync automatically.");
       } else {
-        setMessage(error.message || "Failed to create category");
+        setMessage(error.message || "Failed to create folder");
       }
     } finally {
       setLoading(false);
@@ -341,7 +341,7 @@ export function CategoriesManager({ tenant }: Props) {
         }
         setMessage("Offline: delete queued and will sync automatically.");
       } else {
-        setMessage(error.message || "Failed to delete category");
+        setMessage(error.message || "Failed to delete folder");
       }
     }
   }
@@ -371,7 +371,7 @@ export function CategoriesManager({ tenant }: Props) {
       setCategories((prev) => prev.map((c) => (c.id === categoryId ? { ...c, name } : c)));
       setEditingId(null);
       setEditingName("");
-      setMessage("Category renamed.");
+      setMessage("Folder renamed.");
       patchWorkspaceCategoryCaches(session?.user?.id ?? null, tenant.slug, {
         id: categoryId,
         name,
@@ -379,7 +379,7 @@ export function CategoriesManager({ tenant }: Props) {
       });
       requestWorkspaceRevalidate(tenant.slug);
     } catch (error: unknown) {
-      setMessage(error instanceof Error ? error.message : "Failed to rename category");
+      setMessage(error instanceof Error ? error.message : "Failed to rename folder");
     } finally {
       setLoading(false);
     }
@@ -408,7 +408,7 @@ export function CategoriesManager({ tenant }: Props) {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data?.error || "Failed to move form");
 
-      const label = categoryId ? categoryNameById.get(categoryId) || "category" : "My forms";
+      const label = categoryId ? categoryNameById.get(categoryId) || "folder" : "My forms";
       setTemplates((prev) =>
         prev.map((t) =>
           t.id === templateId
@@ -434,7 +434,7 @@ export function CategoriesManager({ tenant }: Props) {
             type="text"
             value={newCategoryName}
             onChange={(e) => setNewCategoryName(e.target.value)}
-            placeholder="New category name (e.g., 'Kitchen')"
+            placeholder="New folder name (e.g., 'Kitchen')"
             className="flex-1 rounded-md border border-foreground/20 bg-background px-3 py-2"
           />
           <button
@@ -456,7 +456,7 @@ export function CategoriesManager({ tenant }: Props) {
 
       {categories.length === 0 ? (
         <div className="rounded-md border border-foreground/20 p-6 text-center">
-          <p className="text-foreground/70">No categories yet. Create one above!</p>
+          <p className="text-foreground/70">No folders yet. Create one above!</p>
         </div>
       ) : (
         <div className="space-y-2">
@@ -530,9 +530,9 @@ export function CategoriesManager({ tenant }: Props) {
       )}
 
       <section className="rounded-md border border-foreground/20 p-4">
-        <h3 className="text-base font-semibold">Move forms between categories</h3>
+        <h3 className="text-base font-semibold">Move forms between folders</h3>
         <p className="mt-1 text-sm text-foreground/70">
-          Reassign a form to another category without opening the form editor.
+          Reassign a form to another folder without opening the form editor.
         </p>
 
         {templatesLoading ? (
@@ -581,8 +581,8 @@ export function CategoriesManager({ tenant }: Props) {
 
       <NotificationModal
         open={Boolean(confirmDeleteCategoryId)}
-        title="Delete category?"
-        message="Forms in this category move to My forms. This cannot be undone."
+        title="Delete folder?"
+        message="Forms in this folder move to My forms. This cannot be undone."
         tone="warning"
         actionLabel="Delete"
         actionTone="danger"

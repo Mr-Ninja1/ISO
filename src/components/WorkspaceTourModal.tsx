@@ -50,7 +50,7 @@ export function WorkspaceTourModal({
               Let’s add your first form
             </h2>
             <p className="mt-2 text-sm leading-6 text-foreground/70">
-              Your workspace is ready, but it doesn’t have any forms yet. Start with a document your team already uses, or describe what you need and let AI draft a form for you.
+              Your workspace is ready, but it doesn’t have any forms yet. Add a form your team already uses or choose one from the library.
             </p>
           </div>
 
@@ -70,15 +70,15 @@ export function WorkspaceTourModal({
           <div className="mt-2.5 grid gap-2 sm:grid-cols-2">
             <div className="flex items-start gap-2.5 rounded-lg bg-background p-3 text-sm text-foreground/70">
               <FileUp className="mt-0.5 h-4 w-4 shrink-0 text-[var(--hse-teal)]" />
-              <span>Upload an existing form as a PDF or photo.</span>
+              <span>Upload a PDF or photo to build an editable form.</span>
             </div>
             <div className="flex items-start gap-2.5 rounded-lg bg-background p-3 text-sm text-foreground/70">
               <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-[var(--hse-teal)]" />
-              <span>Describe the checks you need and have AI create a draft.</span>
+              <span>Choose a ready-made form from the library.</span>
             </div>
           </div>
           <p className="mt-2.5 text-xs leading-5 text-foreground/55">
-            You can review and edit the form before saving. Categories can be added later.
+            Review the form before saving. You can organize it into a folder at any time.
           </p>
         </div>
 
@@ -95,7 +95,7 @@ export function WorkspaceTourModal({
             onClick={onCreateFirstForm}
             className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[var(--hse-teal)] px-4 text-sm font-semibold text-white shadow-sm transition hover:brightness-95"
           >
-            Open form builder
+            Add a form
             <ArrowRight className="h-4 w-4" />
           </button>
         </div>

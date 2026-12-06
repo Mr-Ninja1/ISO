@@ -2,9 +2,10 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import dynamic from "next/dynamic";
 import { Loader2 } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
-import { FormRenderer } from "@/components/forms/FormRenderer";
+import { isDocumentTemplate } from "@/types/documentForms";
 import {
   type AuditTemplatePayload,
   isAuditTemplateCacheFreshAsync,
@@ -17,6 +18,24 @@ import { isAppOffline } from "@/lib/client/appOffline";
 import { useAppOffline } from "@/lib/client/useAppOffline";
 import { apiUrl } from "@/lib/client/apiBase";
 import { useResolvedTenantSlug } from "@/lib/client/resolveTenantSlug";
+
+const FormRenderer = dynamic(
+  () => import("@/components/forms/FormRenderer").then((module) => module.FormRenderer),
+  { loading: () => <FormOpenPlaceholder /> }
+);
+const DocumentRenderer = dynamic(
+  () => import("@/components/forms/DocumentRenderer").then((module) => module.DocumentRenderer),
+  { loading: () => <FormOpenPlaceholder /> }
+);
+
+function FormOpenPlaceholder() {
+  return (
+    <div className="flex items-center gap-2 rounded-lg border border-foreground/15 bg-background p-5 text-sm text-foreground/70">
+      <Loader2 className="h-4 w-4 animate-spin" />
+      Opening form…
+    </div>
+  );
+}
 
 export function AuditRunClient({
   tenantSlug,
@@ -236,6 +255,18 @@ export function AuditRunClient({
 
   const content = useMemo(() => {
     if (data) {
+      if (isDocumentTemplate(data.template.schema)) {
+        return (
+          <DocumentRenderer
+            tenantSlug={activeTenantSlug}
+            templateId={data.template.id}
+            initialAuditId={auditId}
+            accessToken={accessToken}
+            schema={data.template.schema}
+            templateUpdatedAt={data.template.updatedAt}
+          />
+        );
+      }
       return (
         <FormRenderer
           tenantSlug={activeTenantSlug}
@@ -269,7 +300,7 @@ export function AuditRunClient({
         {error || "Form not found"}
       </div>
     );
-  }, [loading, data, error, activeTenantSlug, auditId, durableCacheChecked]);
+  }, [loading, data, error, activeTenantSlug, auditId, accessToken, durableCacheChecked]);
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 pb-24 sm:pb-6">

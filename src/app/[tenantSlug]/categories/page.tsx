@@ -25,15 +25,15 @@ export default async function CategoriesPage({
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
         <div className="flex flex-col gap-1">
-          <h2 className="text-xl font-semibold">Form Categories</h2>
-          <p className="text-sm text-foreground/70">Organize your audit forms by category</p>
+          <h2 className="text-xl font-semibold">Form folders</h2>
+          <p className="text-sm text-foreground/70">Organize your forms into folders</p>
         </div>
 
         <Link
           className="text-sm underline sm:text-right"
-          href={`/${tenant.slug}/templates`}
+          href={`/workspace?tenantSlug=${encodeURIComponent(tenant.slug)}&view=forms`}
         >
-          Back to templates
+          Back to workspace
         </Link>
       </div>
 

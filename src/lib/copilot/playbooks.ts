@@ -34,16 +34,9 @@ const PLAYBOOKS: Playbook[] = [
         };
       }
       return {
-        message: `**Create a form — step by step**\n\n${steps([
-          "Open **Workspace → Forms** (or Templates) and tap **Create form**.",
-          "Pick a form type (checklist, table, questionnaire, etc.) — this sets the starting layout.",
-          "Tap **Create with AI**, describe what you need (rows, columns, signatures, photos), or build manually.",
-          "If using AI: answer any follow-up questions, then review the generated fields in the builder.",
-          "Rename the form, assign a **category**, tweak fields, then tap **Save form**.",
-          "The form appears on your workspace — staff can open it and submit.",
-        ])}\n\nTip: For table forms, mention column names in your AI prompt (e.g. *Date | Temp °C | Initials*).`,
+        message: `**Add a form — step by step**\n\n${steps(["Open Workspace and tap Add a form.", "Upload a PDF or photo of the form your team uses.", "Review the generated form and choose a folder.", "Save the form to add it to the workspace."])}` ,
         actions: [
-          { type: "navigate", label: "Open form builder", href: `/${tenantSlug}/templates/new` },
+          { type: "navigate", label: "Add a form", href: `/${tenantSlug}/templates/import-document` },
         ],
         suggestions: ["How do I add a category?", "How do I export a PDF?", "How do staff submit a form?"],
       };
@@ -71,7 +64,7 @@ const PLAYBOOKS: Playbook[] = [
           "Use **Move forms** on the Categories page to reorganise existing templates.",
         ])}`,
         actions: [{ type: "navigate", label: "Open categories", href: `/${tenantSlug}/categories` }],
-        suggestions: ["Create a form", "How do I move a form to another category?"],
+        suggestions: ["Add a form", "How do I move a form to another category?"],
       };
     },
   },
@@ -140,9 +133,9 @@ const PLAYBOOKS: Playbook[] = [
         "On the report page, tap **Download PDF**.",
         "For wide table forms, choose **Landscape** — columns auto-shrink so nothing is clipped.",
         "Save or share the PDF from your device.",
-      ])}\n\nTip: If text looks small, the form may have many columns — consider splitting into two table sections in the builder.`,
+      ])}\n\nTip: Wide forms may be easier to read when printed in landscape.`,
       actions: [{ type: "navigate", label: "Saved forms", href: `/${tenantSlug}/audits` }],
-      suggestions: ["Create a table form", "How do I share a form without PDF?"],
+      suggestions: ["Add a form", "How do I share a form without PDF?"],
     }),
   },
   {
@@ -173,14 +166,14 @@ const PLAYBOOKS: Playbook[] = [
         return { message: "Form editing needs manager or admin access.", actions: [] };
       }
       return {
-        message: `**Edit an existing form — step by step**\n\n${steps([
-          "Go to **Templates** (or Workspace → manage forms).",
-          "Find the form and tap **Edit**.",
-          "Change title, fields, or table columns in the builder.",
-          "If the form already has submissions, existing fields **cannot be deleted** — hide them instead (compliance).",
-          "Save — a new version is created; old submissions stay linked to their original layout.",
+        message: `**Replace a form — step by step**\n\n${steps([
+          "Open **Add a form** from the workspace.",
+          "Choose the updated blank document from your device.",
+          "Save the updated form as a new form in your workspace.",
+          "Submitted records keep their original form layout.",
+          "Review it, then save it to your workspace.",
         ])}`,
-        actions: [{ type: "navigate", label: "Templates", href: `/${tenantSlug}/templates` }],
+        actions: [{ type: "navigate", label: "Add a form", href: `/${tenantSlug}/templates/import-document` }],
         suggestions: ["Create a new form", "How do I add a category?"],
       };
     },
@@ -196,18 +189,11 @@ const PLAYBOOKS: Playbook[] = [
         return { message: "AI form creation needs manager or admin access.", actions: [] };
       }
       return {
-        message: `**Create with AI — step by step**\n\n${steps([
-          "Open the **form builder** (Create form) — AI needs an internet connection.",
-          "Tap **Create with AI** (not the ISO Pro AI chat button — that's for navigation elsewhere).",
-          "Describe the form: type, number of rows, column names, signatures, photo fields.",
-          "Optional: attach a photo of a paper form — AI reads the layout.",
-          "Answer any clarifying questions, then review and edit the draft.",
-          "Save the form when you're happy — each generation uses one monthly AI credit.",
-        ])}\n\nExample prompt: *Daily fridge temperature log — 12 rows, columns: Date, Unit, Temp °C, Corrective action, Initials, Signature*`,
+        message: `**Add a form from a document**\n\n${steps(["Open the workspace and choose Add a form.", "Upload a blank PDF or a clear photo of the form.", "Review the generated form and choose where to save it.", "Save it to add the form to the workspace."])}` ,
         actions: [
-          { type: "navigate", label: "Open form builder", href: `/${tenantSlug}/templates/new` },
+          { type: "navigate", label: "Add a form", href: `/${tenantSlug}/templates/import-document` },
         ],
-        suggestions: ["How do I create a checklist?", "How many AI credits do I have?"],
+        suggestions: ["How do I add a PDF form?", "How do I choose a folder?"],
       };
     },
   },
@@ -226,7 +212,7 @@ const PLAYBOOKS: Playbook[] = [
         "**Viewer** — read-only access to saved forms and reports.",
       ])}\n\nNeed a higher role? Ask your brand admin under Settings → Staff.`,
       actions: [],
-      suggestions: ["Add a staff member", "Create a form"],
+      suggestions: ["Add a staff member", "Add a form"],
     }),
   },
   {
@@ -272,7 +258,7 @@ const PLAYBOOKS: Playbook[] = [
           "Only **admins** can delete forms, and only if there are **no submissions** yet.",
           "Open **Settings → Template management** (or **Templates**).",
           "Find the form and tap **Delete**, then confirm.",
-          "If the form has saved submissions, deletion is blocked — hide fields in the builder instead.",
+          "If the form has saved submissions, deletion is blocked so existing records remain available.",
           "After deleting, refresh the workspace (?refresh=1) if the card still appears.",
         ])}`,
         actions: [

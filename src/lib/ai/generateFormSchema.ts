@@ -75,6 +75,16 @@ const FORM_TYPES = new Set<FormType>([
 ]);
 const FORM_STYLES = new Set<FormStyle>(["default", "compact", "report"]);
 
+async function writeDevDebugFile(name: string, contents: string) {
+  // This module is also imported by a client page for shared prompt helpers.
+  // Load Node's filesystem only when the server-side dev logger runs.
+  const loadNodeFs = new Function("return import('node:fs/promises')") as () => Promise<typeof import("node:fs/promises")>;
+  const fs = await loadNodeFs();
+  const debugDir = `${process.cwd()}/debug`;
+  await fs.mkdir(debugDir, { recursive: true });
+  await fs.writeFile(`${debugDir}/${name}`, contents, "utf8");
+}
+
 function makeId(prefix: string, index: number) {
   return `${prefix}_${index}_${Math.random().toString(16).slice(2, 8)}`;
 }
@@ -959,9 +969,31 @@ export async function generateFormSchemaFromInput(
     thinkingLevel: "low",
   });
 
+  const debug = process.env.NODE_ENV !== "production";
+  if (debug) {
+    try {
+      await writeDevDebugFile("raw-response.json", text);
+    } catch (error) {
+      console.warn(
+        "[AI form debug] Could not write raw Gemini response",
+        error instanceof Error ? error.message : "Unknown file error",
+      );
+    }
+  }
+
   const parsed = parseJsonResponse(text);
   const fallbackTitle = hasImage ? "Imported form" : "Generated form";
   const schema = sanitizeAiFormSchema(parsed, fallbackTitle);
+  if (debug) {
+    try {
+      await writeDevDebugFile("sanitized-schema.json", JSON.stringify(schema, null, 2));
+    } catch (error) {
+      console.warn(
+        "[AI form debug] Could not write sanitized schema",
+        error instanceof Error ? error.message : "Unknown file error",
+      );
+    }
+  }
   const rawObj =
     parsed && typeof parsed === "object" && !Array.isArray(parsed)
       ? (parsed as Record<string, unknown>)

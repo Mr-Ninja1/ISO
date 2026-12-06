@@ -40,11 +40,6 @@ const CapacitorBackButtonHandler = dynamic(
   () => import("@/components/CapacitorBackButtonHandler").then((m) => m.CapacitorBackButtonHandler),
   { ssr: false },
 );
-const PushNotificationsBootstrap = dynamic(
-  () =>
-    import("@/components/PushNotificationsBootstrap").then((m) => m.PushNotificationsBootstrap),
-  { ssr: false },
-);
 
 export function NativeRuntimeShell() {
   const [native, setNative] = useState(false);
@@ -65,7 +60,6 @@ export function NativeRuntimeShell() {
       <CapacitorEntryRedirect />
       <CapacitorAppRecovery />
       <CapacitorBackButtonHandler />
-      <PushNotificationsBootstrap />
     </>
   );
 }

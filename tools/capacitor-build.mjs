@@ -140,6 +140,7 @@ function writeCapacitorWebConfig() {
 
 try {
   console.log(`[capacitor-build] API base: ${apiBase}`);
+  run(process.execPath, [path.join(root, "tools", "copy-pdfjs-worker.mjs")]);
   if (!process.env.NEXT_PUBLIC_NATIVE_BUILD?.trim() && !process.env.CAPACITOR_NATIVE_BUILD?.trim()) {
     console.log("[capacitor-build] NEXT_PUBLIC_NATIVE_BUILD not set; using 1. Set it when shipping a new APK.");
   }

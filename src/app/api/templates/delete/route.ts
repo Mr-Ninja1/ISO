@@ -7,6 +7,7 @@ import { hasPermission } from "@/lib/roleGate";
 import { recordActivity } from "@/lib/activityTracker";
 import { scheduleBrandSyncChange } from "@/lib/brandSync";
 import { buildTemplateDeletePlan } from "@/lib/templateDelete";
+import { isDocumentTemplate } from "@/types/documentForms";
 
 function getBearerToken(req: Request) {
   const header = req.headers.get("authorization") || req.headers.get("Authorization") || "";
@@ -88,6 +89,11 @@ export async function POST(req: Request) {
     });
 
     const { lineageId, lineageTemplateIds: relatedTemplateIds, totalAuditRows } = plan;
+    const relatedIds = new Set(relatedTemplateIds);
+    const sourceStorageKeys = (allTenantTemplates || [])
+      .filter((template) => relatedIds.has(template.id as string) && isDocumentTemplate(template.schema))
+      .map((template) => (template.schema as { source?: { storageKey?: string } }).source?.storageKey)
+      .filter((key): key is string => typeof key === "string" && key.startsWith(`${tenant.id}/templates/`));
 
     if (totalAuditRows > 0) {
       const { error: auditDeleteErr } = await sb.from("audit_logs").delete().in(
@@ -111,6 +117,11 @@ export async function POST(req: Request) {
 
     for (const id of relatedTemplateIds) {
       await sb.from("form_templates").delete().eq("id", id);
+    }
+
+    if (sourceStorageKeys.length) {
+      const { error: assetDeleteError } = await sb.storage.from("document-templates").remove(sourceStorageKeys);
+      if (assetDeleteError) console.warn("Document template source cleanup failed after template deletion.");
     }
 
     await recordActivity(sb, {

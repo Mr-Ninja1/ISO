@@ -6,11 +6,11 @@ const EXPLICIT_NAV =
 
 /** "Where is/are …" with a recognizable destination. */
 const WHERE_DEST =
-  /^where (is|are)\s+(the\s+)?(saved forms?|submitted forms?|settings|categories|staff|workspace|templates?|dashboard|form builder)/i;
+  /^where (is|are)\s+(the\s+)?(saved forms?|submitted forms?|settings|categories|staff|workspace|templates?|dashboard|add a form)/i;
 
 /** Short exact destination (no extra ambiguity). */
 const EXACT_DEST =
-  /^(saved forms?|submitted forms?|settings|categories|staff|workspace|templates?|dashboard|form builder|create form)[.?!]*$/i;
+  /^(saved forms?|submitted forms?|settings|categories|staff|workspace|templates?|dashboard|add a form|create form)[.?!]*$/i;
 
 /** Specific saved-forms + today (clear intent). */
 const SAVED_TODAY =

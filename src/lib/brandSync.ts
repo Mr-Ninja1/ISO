@@ -1189,5 +1189,5 @@ export function scheduleBrandSyncChange(input: {
   entityId: string;
   changeType: SyncChangeType;
 }) {
-  void notifyBrandSyncChange(input);
+  void input;
 }

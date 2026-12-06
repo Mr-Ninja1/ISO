@@ -2,18 +2,14 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
 import { TenantSettingsForm } from "@/components/TenantSettingsForm";
-import { TenantCategoriesSeedSection } from "@/components/TenantCategoriesSeedSection";
 import { TemplateManagementPanel } from "@/components/TemplateManagementPanel";
 import { DeferredDetailsSection } from "@/components/DeferredDetailsSection";
 import { FeatureSyncNotice } from "@/components/FeatureSyncNotice";
 import { RouteOfflineGate } from "@/components/RouteOfflineGate";
 import { SearchParamsBoundary } from "@/components/SearchParamsBoundary";
-import { BrandUsageCard } from "@/components/settings/BrandUsageCard";
-import { BrandSyncSection } from "@/components/settings/BrandSyncSection";
 import { AccountSettingsPanel } from "@/components/settings/AccountSettingsPanel";
 import { GoogleDriveArchiveSettings } from "@/components/settings/GoogleDriveArchiveSettings";
 import { TenantSettingsStaffSection } from "@/components/TenantSettingsStaffSection";
@@ -45,8 +41,6 @@ type TenantMeta = {
 
 export function SettingsPageClient({ routeSlug }: { routeSlug: string }) {
   const tenantSlug = useResolvedTenantSlug(routeSlug);
-  const searchParams = useSearchParams();
-  const focusUsage = searchParams.get("focus") === "usage";
   const { session, user } = useAuth();
   const offline = useAppOffline();
   const userId = user?.id || session?.user?.id || null;
@@ -163,12 +157,6 @@ export function SettingsPageClient({ routeSlug }: { routeSlug: string }) {
     };
   }, [tenantSlug, accessToken, offline, tenant]);
 
-  useEffect(() => {
-    if (!focusUsage || loading) return;
-    const el = document.getElementById("brand-usage");
-    el?.scrollIntoView({ behavior: "smooth", block: "start" });
-  }, [focusUsage, loading]);
-
   const backHref = useMemo(() => buildWorkspaceFormsHref(tenantSlug || ""), [tenantSlug]);
 
   if (!tenantSlug) {
@@ -185,7 +173,7 @@ export function SettingsPageClient({ routeSlug }: { routeSlug: string }) {
   return (
     <RouteOfflineGate
       title="Settings needs internet"
-      message="Brand settings, staff, categories, and template management are live-sync features. Open this page online so the route can load and keep its data cached for later offline use."
+      message="Brand settings, staff, folders, and form management sync with your workspace. Open this page online to load and update them."
       hint="The individual controls stay blocked offline so changes cannot drift out of sync."
       backHref={backHref}
       backLabel="Back to workspace"
@@ -193,7 +181,7 @@ export function SettingsPageClient({ routeSlug }: { routeSlug: string }) {
       <div className="flex flex-col gap-6">
         <FeatureSyncNotice
           title="Live database sync"
-          message="Brand settings, staff, categories, and template management are live-sync features. They can show cached data while offline, but changes need internet so they can update the database and stay in sync across devices."
+          message="Brand settings, staff, folders, and form management can show cached data offline. Changes need internet to sync across devices."
         />
 
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
@@ -222,10 +210,10 @@ export function SettingsPageClient({ routeSlug }: { routeSlug: string }) {
 
         <div className="flex flex-col gap-2 rounded-md border border-foreground/20 bg-background p-3 sm:flex-row sm:flex-wrap sm:items-center">
           <Link
-            href={`/${tenantSlug}/templates/new`}
+            href={`/${tenantSlug}/templates/import-document`}
             className="inline-flex h-9 w-full items-center justify-center rounded-md border border-foreground/20 px-3 text-sm hover:bg-foreground/5 sm:w-auto"
           >
-            Create custom form
+            Add a form
           </Link>
           <Link
             href={`/${tenantSlug}/templates/library`}
@@ -234,10 +222,6 @@ export function SettingsPageClient({ routeSlug }: { routeSlug: string }) {
             Import from library
           </Link>
         </div>
-
-        <DeferredDetailsSection title="Plan & usage" defaultOpen={focusUsage}>
-          <BrandUsageCard tenantSlug={tenantSlug} />
-        </DeferredDetailsSection>
 
         <DeferredDetailsSection title="Data archive">
           <GoogleDriveArchiveSettings tenantSlug={tenantSlug} />
@@ -253,14 +237,6 @@ export function SettingsPageClient({ routeSlug }: { routeSlug: string }) {
 
         <DeferredDetailsSection title="Form management">
           <TemplateManagementPanel tenantSlug={tenantSlug} templates={templates} />
-        </DeferredDetailsSection>
-
-        <DeferredDetailsSection title="Category tools">
-          <TenantCategoriesSeedSection tenantSlug={tenantSlug} />
-        </DeferredDetailsSection>
-
-        <DeferredDetailsSection title="Linked brand sync">
-          <BrandSyncSection tenantSlug={tenantSlug} tenantId={tenant?.id} />
         </DeferredDetailsSection>
 
         <SearchParamsBoundary>

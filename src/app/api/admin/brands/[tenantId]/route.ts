@@ -52,21 +52,6 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ tenant
       return NextResponse.json({ error: error?.message || "Failed to update brand" }, { status: 500 });
     }
 
-    await svc.from("activity_logs").insert({
-      tenant_id: tenantId,
-      user_id: developer?.id ?? null,
-      action: body.isActive ? "brand.activate" : "brand.deactivate",
-      entity_type: "tenant",
-      entity_id: tenantId,
-      details: {
-        brandName: tenant.name,
-        brandSlug: tenant.slug,
-        previousStatus: !body.isActive,
-        newStatus: body.isActive,
-        deactivationReason: body.isActive ? null : (tenant.deactivation_reason as string | null) ?? null,
-      },
-    });
-
     const row = tenant as Record<string, unknown>;
     return NextResponse.json({
       brand: {

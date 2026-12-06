@@ -12,6 +12,7 @@ export async function signInWithGoogleNative(supabase: SupabaseClient): Promise<
     options: {
       redirectTo: NATIVE_AUTH_REDIRECT,
       skipBrowserRedirect: true,
+      queryParams: { prompt: "select_account" },
     },
   });
 

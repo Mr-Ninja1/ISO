@@ -1,9 +1,10 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import {
   browserSupabaseAuthStorageKey,
+  createCookieAuthClient,
   createClient,
   hasPersistedAuthCredentials,
   ISO_MOBILE_SHELL_LS_KEY,
@@ -94,6 +95,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (typeof window === "undefined") return true;
     return !hasPersistedAuthCredentials() && !readPersistedSupabaseSession()?.access_token;
   });
+  const activeUserIdRef = useRef(user?.id ?? session?.user?.id ?? null);
+  const sessionTransitionRef = useRef(0);
   const supabase = useMemo(() => createClient(), []);
 
   useEffect(() => {
@@ -108,10 +111,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setLoading(false);
     }, SESSION_HYDRATE_TIMEOUT_MS + 500);
 
-    const applySession = (resolved: Session | null) => {
-      if (cancelled) return;
+    const applySession = (resolved: Session | null, transition: number) => {
+      if (cancelled || transition !== sessionTransitionRef.current) return;
       setSession(resolved);
       if (resolved?.user?.id) {
+        activeUserIdRef.current = resolved.user.id;
         const nextUser = { id: resolved.user.id, email: resolved.user.email || "" };
         setUser(nextUser);
         writeCachedAuthUser(nextUser);
@@ -119,13 +123,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
 
     const getSession = async () => {
+      const transition = sessionTransitionRef.current;
       try {
         const resolved = await hydrateSupabaseSessionWithTimeout(supabase);
-        applySession(resolved);
+        applySession(resolved, transition);
       } catch {
         if (cancelled) return;
         const fallback = readPersistedSupabaseSession();
-        applySession(fallback);
+        applySession(fallback, transition);
       } finally {
         if (cancelled) return;
         setLoading(false);
@@ -145,19 +150,32 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event, nextSession) => {
       if (cancelled) return;
+      if (event === "SIGNED_IN" || event === "SIGNED_OUT") sessionTransitionRef.current += 1;
 
       if (nextSession?.user) {
+        const nextUserId = nextSession.user.id;
+        if (event === "SIGNED_IN" && activeUserIdRef.current && activeUserIdRef.current !== nextUserId) {
+          try {
+            localStorage.removeItem("lastTenantSlug");
+            localStorage.removeItem("active-staff-profile:v1");
+          } catch {
+            // ignore
+          }
+        }
+        activeUserIdRef.current = nextUserId;
         setSession(nextSession);
         const nextUser = { id: nextSession.user.id, email: nextSession.user.email || "" };
         setUser(nextUser);
         writeCachedAuthUser(nextUser);
         writeBrowserSupabaseSession(nextSession);
       } else if (event === "SIGNED_OUT") {
+        activeUserIdRef.current = null;
         setSession(null);
         setUser(null);
         try {
           localStorage.removeItem("lastTenantSlug");
           localStorage.removeItem("active-staff-profile:v1");
+          localStorage.removeItem(ISO_MOBILE_SHELL_LS_KEY);
           localStorage.removeItem(browserSupabaseAuthStorageKey());
         } catch {
           // ignore
@@ -200,6 +218,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       setSession(activeSession);
       setUser(userPayload);
+      activeUserIdRef.current = userPayload.id;
       writeCachedAuthUser(userPayload);
 
       return { session: activeSession, user: userPayload };
@@ -310,7 +329,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       const { error } = await supabase.auth.signInWithOAuth({
         provider: "google",
-        options: { redirectTo },
+        options: {
+          redirectTo,
+          queryParams: { prompt: "select_account" },
+        },
       });
       if (error) throw error;
       return null;
@@ -319,9 +341,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const signOut = useCallback(async () => {
+    sessionTransitionRef.current += 1;
     try {
-      const { error } = await supabase.auth.signOut();
-      if (error) throw error;
+      const results = await Promise.allSettled([
+        supabase.auth.signOut(),
+        createCookieAuthClient().auth.signOut(),
+      ]);
+      const failure = results.find((result) => result.status === "rejected" || (result.status === "fulfilled" && result.value.error));
+      if (failure?.status === "rejected") throw failure.reason;
+      if (failure?.status === "fulfilled" && failure.value.error) throw failure.value.error;
     } finally {
       try {
         localStorage.removeItem("lastTenantSlug");
@@ -332,6 +360,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         // ignore
       }
       writeCachedAuthUser(null);
+      activeUserIdRef.current = null;
       setSession(null);
       setUser(null);
     }

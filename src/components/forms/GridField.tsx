@@ -23,6 +23,37 @@ import {
 
 type FormValues = Record<string, unknown>;
 
+function TableCheckboxMark({ value, onChange }: { value: unknown; onChange: (value: "check" | "cross" | false) => void }) {
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const [menu, setMenu] = useState<{ left: number; top: number } | null>(null);
+  const mark = value === "cross" ? "×" : value === true || value === "check" || value === "true" || value === "on" ? "✓" : "";
+
+  useEffect(() => {
+    if (!menu) return;
+    const close = (event: globalThis.PointerEvent) => {
+      if (!buttonRef.current?.contains(event.target as Node) && !(event.target as Element)?.closest?.("[data-grid-checkbox-menu]")) setMenu(null);
+    };
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, [menu]);
+
+  function openMenu() {
+    const rect = buttonRef.current?.getBoundingClientRect();
+    if (rect) setMenu({ left: Math.max(8, Math.min(rect.left, window.innerWidth - 148)), top: Math.max(8, Math.min(rect.bottom + 4, window.innerHeight - 124)) });
+  }
+
+  return <>
+    <button ref={buttonRef} type="button" aria-label={`Checkbox ${mark ? "marked" : "empty"}; choose check mark or cross`} title="Choose check mark or cross" onClick={openMenu} className="flex h-7 w-full items-center justify-center border-0 bg-transparent p-0 text-base font-bold leading-none text-blue-900 hover:bg-blue-500/5">{mark}</button>
+    {menu && typeof document !== "undefined" ? createPortal(
+      <div data-grid-checkbox-menu className="fixed z-[10000] flex min-w-36 flex-col rounded-md border border-slate-300 bg-white p-1 text-sm text-slate-900 shadow-xl" style={{ left: menu.left, top: menu.top }}>
+        <button type="button" className="rounded px-3 py-2 text-left hover:bg-slate-100" onClick={() => { onChange("check"); setMenu(null); }}>✓ Check mark</button>
+        <button type="button" className="rounded px-3 py-2 text-left hover:bg-slate-100" onClick={() => { onChange("cross"); setMenu(null); }}>× Cross</button>
+        {mark && <button type="button" className="rounded px-3 py-2 text-left text-slate-600 hover:bg-slate-100" onClick={() => { onChange(false); setMenu(null); }}>Clear mark</button>}
+      </div>, document.body,
+    ) : null}
+  </>;
+}
+
 function SignatureModal({
   open,
   title,
@@ -279,13 +310,10 @@ export function GridField({
 
     if (col.type === "checkbox") {
       return (
-        <div className="flex items-center justify-center">
-          <input
-            type="checkbox"
-            className="h-6 w-6 accent-foreground"
-            {...register(cellName as any)}
-          />
-        </div>
+        <TableCheckboxMark
+          value={watch(cellName as any)}
+          onChange={(value) => setValue(cellName as any, value, { shouldDirty: true, shouldTouch: true, shouldValidate: true })}
+        />
       );
     }
 

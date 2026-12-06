@@ -8,6 +8,7 @@ type GenerateContentOptions = {
   temperature?: number;
   systemInstruction?: string;
   thinkingLevel?: "low" | "medium" | "high";
+  onResponseMetrics?: (metrics: { outputTokens: number | null; promptTokens: number | null; finishReason: string | null }) => void;
 };
 
 let nextGeminiKeyIndex = 0;
@@ -163,7 +164,7 @@ export async function geminiGenerateContent(options: GenerateContentOptions): Pr
           }
 
           // A missing/retired model will fail for every key. Move directly to the next model.
-          if (isUnavailableModelError(res.status, message)) continue modelLoop;
+          if (isUnavailableModelError(res.status, message)) continue;
 
           // Capacity/overload is model-wide more often than key-specific; try another model.
           if (res.status === 503 || res.status === 500 || res.status === 502 || res.status === 504) {
@@ -176,7 +177,8 @@ export async function geminiGenerateContent(options: GenerateContentOptions): Pr
         }
 
         const json = (await res.json()) as {
-          candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+          candidates?: Array<{ content?: { parts?: Array<{ text?: string }> }; finishReason?: string }>;
+          usageMetadata?: { candidatesTokenCount?: number; promptTokenCount?: number; thoughtsTokenCount?: number };
           error?: { message?: string };
         };
 
@@ -184,12 +186,17 @@ export async function geminiGenerateContent(options: GenerateContentOptions): Pr
           const err = new Error(formatGeminiError(json.error.message));
           lastError = err;
           if (/model[^\n]*(not found|not available|no longer available|does not exist|unsupported)/i.test(json.error.message)) {
-            continue modelLoop;
+            continue;
           }
           if (isTransientGeminiError(json.error.message)) continue;
           throw err;
         }
 
+        const finishReason = json.candidates?.[0]?.finishReason ?? null;
+        const outputTokens = typeof json.usageMetadata?.candidatesTokenCount === "number" ? json.usageMetadata.candidatesTokenCount : null;
+        const promptTokens = typeof json.usageMetadata?.promptTokenCount === "number" ? json.usageMetadata.promptTokenCount : null;
+        options.onResponseMetrics?.({ outputTokens, promptTokens, finishReason });
+        if (finishReason === "MAX_TOKENS") throw new Error("Gemini response was truncated by its output-token limit. Reduce the table mapping output and retry.");
         const text = json.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("") || "";
         if (!text.trim()) {
           const err = new Error("Gemini returned an empty response.");

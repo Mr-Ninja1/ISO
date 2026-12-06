@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Loader2, Pencil, Search, Trash2 } from "lucide-react";
+import { Loader2, Search, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/AuthProvider";
 import { enqueueBackgroundMutation } from "@/lib/client/backgroundMutationQueue";
@@ -9,7 +9,6 @@ import { NotificationModal } from "@/components/NotificationModal";
 import { requestWorkspaceRevalidate } from "@/lib/client/requestWorkspaceRevalidate";
 import { apiUrl } from "@/lib/client/apiBase";
 import { useResolvedTenantSlug } from "@/lib/client/resolveTenantSlug";
-import { buildTenantHref } from "@/lib/client/tenantHref";
 import { removeWorkspaceTemplateFromCaches } from "@/lib/client/workspaceCache";
 
 type TemplateItem = {
@@ -160,22 +159,6 @@ export function TemplateManagementPanel({
               </div>
 
               <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  className="inline-flex h-8 items-center justify-center gap-1 rounded-md border border-foreground/20 px-2 text-xs hover:bg-foreground/5"
-                  onClick={() => {
-                    router.push(
-                      buildTenantHref(tenantSlug, "templates/new", {
-                        editTemplateId: t.id,
-                        categoryId: t.categoryId || undefined,
-                      })
-                    );
-                  }}
-                >
-                  <Pencil className="h-3.5 w-3.5" />
-                  Edit
-                </button>
-
                 <button
                   type="button"
                   className="inline-flex h-8 items-center justify-center gap-1 rounded-md border border-red-300 px-2 text-xs text-red-700 hover:bg-red-50 disabled:opacity-60"

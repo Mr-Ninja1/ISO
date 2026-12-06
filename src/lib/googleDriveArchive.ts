@@ -135,6 +135,58 @@ export async function archiveAudit(supabase: SupabaseClient, tenantId: string, r
   return { id: row.id, checksum };
 }
 
+export async function uploadCompletedPdfToDrive(
+  refreshToken: string,
+  filename: string,
+  pdfBytes: Uint8Array,
+  submissionId: string,
+) {
+  const query = `appProperties has { key='isoProSubmissionId' and value='${submissionId}' } and trashed = false`;
+  const existingResponse = await authorizedDriveFetch(refreshToken, `${DRIVE_API}/files?q=${encodeURIComponent(query)}&spaces=drive&fields=files(id,name,size,mimeType)`);
+  const existingResult = await existingResponse.json() as { files?: Array<{ id: string; name?: string; size?: string; mimeType?: string }> };
+  if (existingResponse.ok) {
+    const existing = existingResult.files?.[0];
+    if (existing?.id) {
+      if (existing.mimeType !== "application/pdf" || Number(existing.size || 0) !== pdfBytes.byteLength) {
+        throw new Error("A prior Drive upload for this submission has unexpected contents.");
+      }
+      return { fileId: existing.id, filename: existing.name || filename, size: Number(existing.size) };
+    }
+  }
+
+  const boundary = `iso_pdf_${randomBytes(12).toString("hex")}`;
+  const metadata = JSON.stringify({
+    name: filename,
+    mimeType: "application/pdf",
+    description: `ISO Pro completed document ${submissionId}`,
+    appProperties: { isoProSubmissionId: submissionId },
+  });
+  const start = Buffer.from(`--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${metadata}\r\n--${boundary}\r\nContent-Type: application/pdf\r\n\r\n`);
+  const end = Buffer.from(`\r\n--${boundary}--`);
+  const body = Buffer.concat([start, Buffer.from(pdfBytes), end]);
+  const response = await authorizedDriveFetch(refreshToken, `${DRIVE_API}/files?fields=id,name,size,mimeType`, {
+    method: "POST",
+    headers: { "Content-Type": `multipart/related; boundary=${boundary}` },
+    body,
+  });
+  const result = await response.json() as { id?: string; name?: string; size?: string; mimeType?: string; error?: { message?: string } };
+  if (!response.ok || !result.id || result.mimeType !== "application/pdf" || Number(result.size || 0) !== pdfBytes.byteLength) {
+    throw new Error(result.error?.message || "Google Drive did not confirm the completed PDF upload.");
+  }
+  return { fileId: result.id, filename: result.name || filename, size: Number(result.size) };
+}
+
+export async function downloadCompletedPdfFromDrive(refreshToken: string, fileId: string) {
+  const response = await authorizedDriveFetch(
+    refreshToken,
+    `${DRIVE_API}/files/${encodeURIComponent(fileId)}?alt=media`,
+  );
+  if (!response.ok) {
+    throw new Error(response.status === 404 ? "Submitted PDF is missing from Google Drive" : "Could not download the submitted PDF from Google Drive");
+  }
+  return new Uint8Array(await response.arrayBuffer());
+}
+
 export async function loadArchivedAudit(refreshToken: string, fileId: string, expectedChecksum: string) {
   const response = await authorizedDriveFetch(refreshToken, `${DRIVE_API}/files/${encodeURIComponent(fileId)}?alt=media`);
   if (!response.ok) throw new Error(response.status === 404 ? "Archived form is missing from Google Drive" : "Could not retrieve archived form from Google Drive");

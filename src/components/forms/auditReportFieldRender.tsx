@@ -131,6 +131,10 @@ export function renderAuditReportFieldValue(
 }
 
 export function renderAuditReportTableCellValue(col: FieldDef, value: unknown) {
+  if (col.type === "checkbox") {
+    const mark = value === "cross" ? "×" : value === true || value === "true" || value === "on" || value === "check" ? "✓" : "";
+    return <span aria-label={mark === "×" ? "Marked with a cross" : mark ? "Marked with a check" : "Not marked"} className="font-semibold text-blue-900">{mark}</span>;
+  }
   if (isDataUrl(value)) {
     return (
       <div className="report-cell-signature report-cell-signature--table">

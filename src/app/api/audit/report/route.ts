@@ -89,6 +89,33 @@ export async function GET(req: Request) {
     let resolvedRow = row as Record<string, unknown> | null;
     if (!resolvedRow) {
       const svc = createServiceRoleSupabase();
+      if (svc) {
+        const { data: documentSubmission } = await svc.from("document_submission_archives")
+          .select("id,template_id,status,created_at,filename")
+          .eq("id", auditId).eq("tenant_id", tenant.id).maybeSingle();
+        if (documentSubmission) {
+          const { data: documentTemplate } = await sb.from("form_templates")
+            .select("title").eq("id", documentSubmission.template_id).maybeSingle();
+          return NextResponse.json({
+            audit: {
+              id: documentSubmission.id as string,
+              status: "SUBMITTED",
+              createdAt: documentSubmission.created_at as string,
+              payload: {},
+              templateId: documentSubmission.template_id as string,
+              tenant: {
+                name: tenant.name as string,
+                slug: tenant.slug as string,
+                logoUrl: (tenant.logo_url as string | null) ?? null,
+              },
+              template: { title: documentTemplate?.title || "Submitted form", schema: null },
+              documentPdf: true,
+              documentFilename: documentSubmission.filename as string,
+              archivePending: documentSubmission.status === "queued",
+            },
+          });
+        }
+      }
       const { data: archive } = svc ? await svc.from("audit_archives").select("id,tenant_id,template_id,status,created_at,updated_at,submitted_at,template_title,drive_file_id,checksum_sha256").eq("id", auditId).eq("tenant_id", tenant.id).maybeSingle() : { data: null };
       if (!svc || !archive) return NextResponse.json({ error: "Audit not found" }, { status: 404 });
       const { data: integration } = await svc.from("tenant_google_drive_archives").select("refresh_token_encrypted").eq("tenant_id", tenant.id).maybeSingle();

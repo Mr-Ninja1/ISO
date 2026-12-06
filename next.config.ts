@@ -38,6 +38,8 @@ const withPWA = nextPWA({
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  // PDF.js relies on Node module/runtime behavior during server-side geometry extraction.
+  serverExternalPackages: ["pdfjs-dist"],
   output: isCapacitorBuild ? "export" : "standalone",
   trailingSlash: isCapacitorBuild ? true : undefined,
   images: isCapacitorBuild ? { unoptimized: true } : undefined,

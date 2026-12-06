@@ -451,7 +451,7 @@ export function BackgroundSyncManager() {
     return null;
   }
 
-  if (pathname?.includes("/templates/new")) {
+  if (pathname?.includes("/templates/new") || pathname?.includes("/templates/import-document")) {
     return null;
   }
 

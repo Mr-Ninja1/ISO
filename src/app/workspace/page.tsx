@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Suspense, useEffect, useMemo, useRef, useState, startTransition } from "react";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { createPortal } from "react-dom";
-import { Activity, Clock3, FileText, FolderTree, GraduationCap, LayoutDashboard, Loader2, MoreVertical, Plus, RefreshCw, Search, Settings, Users2, X } from "lucide-react";
+import { Clock3, FileText, FolderTree, Loader2, MoreVertical, Plus, RefreshCw, Search, Settings, Users2, X } from "lucide-react";
 import { checkForOtaUpdate } from "@/lib/capacitor/otaManualCheck";
 import { Z_HEADER_MENU, Z_HEADER_MENU_BACKDROP, Z_STICKY_HEADER } from "@/lib/ui/zIndex";
 import { hasPersistedAuthCredentials, useAuth } from "@/components/AuthProvider";
@@ -17,25 +17,23 @@ import { buildTenantHref } from "@/lib/client/tenantHref";
 import { pushTenantRoute, tenantRouteHref } from "@/lib/client/tenantNavigation";
 import {
   buildWorkspaceFormsHref,
-  buildWorkspaceAdminHref,
   buildWorkspaceEntryHref,
   isLiveOnWorkspacePath,
   preserveWorkspaceViewInParams,
-  readWorkspaceViewPref,
   rememberWorkspaceViewPref,
   resolveActiveCategoryId,
   resolveStableWorkspaceViewFallback,
   shouldClearOptimisticCategoryHighlight,
-  type WorkspaceSurfaceView,
 } from "@/lib/client/workspaceNavigation";
 import { navigateWithFeedback } from "@/lib/client/navigationLoading";
 import { fetchWorkspaceViaSupabase } from "@/lib/data/fetchWorkspaceViaSupabase";
 import { MY_FORMS_CATEGORY_FILTER } from "@/lib/workspacePayload";
 import { AddFormOptionsModal } from "@/components/AddFormOptionsModal";
+import { WorkspaceCreateFab } from "@/components/workspace/WorkspaceCreateFab";
+import { CreateFolderModal } from "@/components/workspace/CreateFolderModal";
 import { ConnectivityIndicator } from "@/components/ConnectivityIndicator";
 import { LoggedInStaffBadge } from "@/components/LoggedInStaffBadge";
 import { NotificationModal } from "@/components/NotificationModal";
-import { WorkspaceSeedModal } from "@/components/WorkspaceSeedModal";
 import { WorkspaceTourModal } from "@/components/WorkspaceTourModal";
 import { FeatureSyncNotice } from "@/components/FeatureSyncNotice";
 import {
@@ -47,7 +45,7 @@ import {
 import { writeAuditsListCache, type CachedAuditRow } from "@/lib/client/auditsListCache";
 import { isAppOffline, OFFLINE_MODE_CHANGED_EVENT } from "@/lib/client/appOffline";
 import { useAppOffline } from "@/lib/client/useAppOffline";
-import { dbGetDraft, dbGetTemplate, dbPutTemplate } from "@/lib/client/formsDb";
+import { dbGetTemplate, dbListDraftsForTenant, dbPutTemplate } from "@/lib/client/formsDb";
 import { apiUrl } from "@/lib/client/apiBase";
 import { requestWorkspaceRevalidate } from "@/lib/client/requestWorkspaceRevalidate";
 import {
@@ -69,7 +67,6 @@ import {
   isTenantTemplateBulkCached,
 } from "@/lib/client/offlineTemplateWarmup";
 import { BackgroundSyncManager } from "@/components/BackgroundSyncManager";
-import { WorkspaceMessageInboxButton } from "@/components/messages/TenantMessageCenter";
 import {
   clearTenantDeactivatedBlocked,
   deactivationReasonFromError,
@@ -82,7 +79,6 @@ import {
 import { OfflineRouteBlock } from "@/components/OfflineRouteBlock";
 import { TenantDeactivatedScreen } from "@/components/TenantDeactivatedScreen";
 import { FloatingActionMenu } from "@/components/workspace/FloatingActionMenu";
-import { BrandCopilotHost } from "@/components/copilot/BrandCopilotHost";
 import { SupportContactMenuItem } from "@/components/SupportContactLink";
 import { OtaBundleBadge } from "@/components/OtaBundleBadge";
 import {
@@ -94,25 +90,13 @@ import { useRequiresInternet } from "@/hooks/useRequiresInternet";
 import { WorkspaceLoadingShell } from "@/components/WorkspaceLoadingShell";
 import { MobileAppInstallBanner } from "@/components/MobileAppInstallBanner";
 import { TemplateDueRuleFields, type DueRuleFormState } from "@/components/TemplateDueRuleFields";
-import { DueReminderPoller } from "@/components/DueReminderPoller";
 import {
   applyDueRuleToMeta,
   dueRuleToFormState,
-  formatDueRuleSummary,
-  isPastDue,
-  isReminderDue,
   parseTemplateDueRule,
   resolveTemplateDueReminderAt,
-  templateToReminderTarget,
   type TemplateDueRule,
-  type TemplateReminderTarget,
 } from "@/lib/dueRules";
-import {
-  clearRemindersForTemplate,
-  DUE_REMINDER_EVENT,
-  ensureNotificationPermission,
-  type DueReminderDetail,
-} from "@/lib/client/dueReminderNotify";
 
 // Give Next's in-app route transition time to resolve before forcing a full reload.
 // A short fallback here can interrupt a slow but healthy navigation on the web.
@@ -230,17 +214,6 @@ function templateAssigneeLabel(template: TemplateSummary): string | null {
   const assignedRole = template.settings?.assigneeRole?.trim();
   if (assignedRole) return `Assigned role: ${assignedRole}`;
   return null;
-}
-
-function templateDueStatusLabel(template: TemplateSummary): string {
-  const dueIso = template.settings?.dueReminderAt;
-  if (!dueIso) return formatDueRuleSummary(template.settings?.dueRule ?? null, null);
-  const dueAt = new Date(dueIso);
-  if (!Number.isFinite(dueAt.getTime())) {
-    return formatDueRuleSummary(template.settings?.dueRule ?? null, null);
-  }
-  if (isPastDue(dueAt)) return "Due now";
-  return formatDueRuleSummary(template.settings?.dueRule ?? null, dueAt);
 }
 
 function isTemplateVisibleForUser(
@@ -729,7 +702,6 @@ function WorkspacePageInner() {
   const tenantSlug = normalizeTenantSlug(searchParams.get("tenantSlug"));
   const categoryId = searchParams.get("categoryId") || MY_FORMS_CATEGORY_FILTER;
   const forceRefresh = searchParams.get("refresh") === "1";
-  const requestedView = searchParams.get("view");
 
   const accessToken = getWorkspaceAccessToken(session);
   const cacheUserId = user?.id || session?.user?.id || null;
@@ -741,13 +713,10 @@ function WorkspacePageInner() {
   const [workspace, setWorkspace] = useState<WorkspaceData | null>(null);
   const [error, setError] = useState<string>("");
 
-  const [seedOpen, setSeedOpen] = useState(false);
-  const [seedBusy, setSeedBusy] = useState(false);
-  const [suggestions, setSuggestions] = useState<string[]>([]);
-  const [suggestionsLoading, setSuggestionsLoading] = useState(false);
   const [workspaceTourOpen, setWorkspaceTourOpen] = useState(false);
 
   const [addFormOpen, setAddFormOpen] = useState(false);
+  const [createFolderOpen, setCreateFolderOpen] = useState(false);
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [checkingOta, setCheckingOta] = useState(false);
@@ -783,18 +752,12 @@ function WorkspacePageInner() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [recentOpen, setRecentOpen] = useState(false);
   const [draftTemplateIds, setDraftTemplateIds] = useState<Set<string>>(new Set());
-  const [reminderDueTemplateIds, setReminderDueTemplateIds] = useState<Set<string>>(new Set());
   const [revalidateTick, setRevalidateTick] = useState(0);
   const [confirmOfflineOpen, setConfirmOfflineOpen] = useState(false);
   const [openingSettings, setOpeningSettings] = useState(false);
   const [openingStaff, setOpeningStaff] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
-  const [openingActivity, setOpeningActivity] = useState(false);
-  const [openingAdminDashboard, setOpeningAdminDashboard] = useState(false);
   const [openingAudits, setOpeningAudits] = useState(false);
-  const [openingFormsNav, setOpeningFormsNav] = useState(false);
-  const [openingAdminNav, setOpeningAdminNav] = useState(false);
-  const [optimisticView, setOptimisticView] = useState<WorkspaceSurfaceView | null>(null);
   const [notification, setNotification] = useState<{ title: string; message: string; tone?: "default" | "success" | "warning" | "error" } | null>(null);
   const workspaceRetryTimerRef = useRef<number | null>(null);
   const revalidateContextRef = useRef({ tenantSlug, categoryId, cacheUserId });
@@ -822,7 +785,6 @@ function WorkspacePageInner() {
   const prefetchInFlightRef = useRef(new Map<string, Promise<void>>());
   /** Fingerprint of painted workspace — cheap equality for cache-event storms. */
   const workspaceFpRef = useRef("");
-  const suggestionsFetchedRef = useRef(false);
   const offlineFromHook = useAppOffline();
   const { blockIfOffline } = useRequiresInternet();
   const activeCategoryId = resolveActiveCategoryId({
@@ -832,25 +794,6 @@ function WorkspacePageInner() {
   });
   const workspaceLoadKey = `${categoryId ?? ""}|${forceRefresh ? "refresh" : "normal"}`;
   const workspaceRole = workspace?.role || (workspace?.isAdmin ? "ADMIN" : "MEMBER");
-  const canSeeAdminHub = workspaceRole === "ADMIN" || workspaceRole === "MANAGER";
-  // Explicit URL wins; otherwise keep last in-session surface (prefer forms — never snap to HSE
-  // when view is missing from the query string after a soft nav / return without view=).
-  const urlView: WorkspaceSurfaceView = !canSeeAdminHub
-    ? "forms"
-    : requestedView === "forms" || requestedView === "admin"
-      ? requestedView
-      : (readWorkspaceViewPref() ?? "forms");
-
-  useEffect(() => {
-    setOptimisticView(null);
-  }, [requestedView]);
-
-  useEffect(() => {
-    if (requestedView === "forms" || requestedView === "admin") {
-      rememberWorkspaceViewPref(requestedView);
-    }
-  }, [requestedView]);
-
   // Clear optimistic tab highlight ONLY after the URL catches up.
   // Never clear uiActive from cache/fetch side-effects while URL still has the old
   // categoryId — that was the bounce: tap AH while URL is BH → cache for AH arrives →
@@ -870,15 +813,11 @@ function WorkspacePageInner() {
     );
   }, [categoryId]);
 
-  const activeView = optimisticView ?? urlView;
-  const isAdminView = activeView === "admin";
-  const isFormsView = activeView === "forms";
+  const isFormsView = true;
 
   useEffect(() => {
     setOpeningSettings(false);
     setOpeningStaff(false);
-    setOpeningActivity(false);
-    setOpeningAdminDashboard(false);
     setOpeningAudits(false);
     setOpeningTemplateId(null);
     openingTemplateIdRef.current = null;
@@ -889,44 +828,21 @@ function WorkspacePageInner() {
     const anyOpening =
       openingSettings ||
       openingStaff ||
-      openingActivity ||
-      openingAdminDashboard ||
-      openingAudits ||
-      openingTemplateId ||
-      openingAdminNav ||
-      openingFormsNav;
+      openingAudits || openingTemplateId;
     if (!anyOpening) return;
     const timer = window.setTimeout(() => {
       setOpeningSettings(false);
       setOpeningStaff(false);
-      setOpeningActivity(false);
-      setOpeningAdminDashboard(false);
       setOpeningAudits(false);
       setOpeningTemplateId(null);
       openingTemplateIdRef.current = null;
-      setOpeningAdminNav(false);
-      setOpeningFormsNav(false);
     }, 4000);
     return () => window.clearTimeout(timer);
   }, [
     openingSettings,
     openingStaff,
-    openingActivity,
-    openingAdminDashboard,
     openingAudits,
-    openingTemplateId,
-    openingAdminNav,
-    openingFormsNav,
-  ]);
-
-  useEffect(() => {
-    if (!openingAdminNav && !openingFormsNav) return;
-    const timer = window.setTimeout(() => {
-      setOpeningAdminNav(false);
-      setOpeningFormsNav(false);
-    }, 300);
-    return () => window.clearTimeout(timer);
-  }, [activeView, openingAdminNav, openingFormsNav]);
+    openingTemplateId,  ]);
 
   const workspaceTemplatesPrefetchKey = useMemo(() => {
     const tpls = workspace?.templates;
@@ -1016,12 +932,6 @@ function WorkspacePageInner() {
     }
   }
 
-  function openWorkspaceSeedFromTour() {
-    markWorkspaceTourSeen();
-    setWorkspaceTourOpen(false);
-    setSeedOpen(true);
-  }
-
   function dismissWorkspaceTour() {
     markWorkspaceTourSeen();
     setWorkspaceTourOpen(false);
@@ -1030,7 +940,7 @@ function WorkspacePageInner() {
   function openFirstFormBuilderFromTour() {
     markWorkspaceTourSeen();
     setWorkspaceTourOpen(false);
-    handleCreateCustomForm(null);
+    setAddFormOpen(true);
   }
 
   function clearTenantLocalCache(options?: { showToast?: boolean }) {
@@ -1087,11 +997,7 @@ function WorkspacePageInner() {
     setError("");
     setOpeningSettings(false);
     setOpeningStaff(false);
-    setOpeningActivity(false);
-    setOpeningAdminDashboard(false);
     setOpeningAudits(false);
-    setOpeningFormsNav(false);
-    setOpeningAdminNav(false);
 
     const urlSlug = normalizeTenantSlug(searchParams.get("tenantSlug"));
     if (urlSlug !== tenantSlug) {
@@ -1391,27 +1297,9 @@ function WorkspacePageInner() {
       setMenuOpen(false);
       await signOut();
     } finally {
-      router.push("/login");
+      router.replace("/login");
       setLoggingOut(false);
     }
-  }
-
-  function handleOpenFormsWorkspace() {
-    if (!workspace) return;
-    if (openingFormsNav) return;
-    setOptimisticView("forms");
-    rememberWorkspaceViewPref("forms");
-    setOpeningFormsNav(true);
-    router.replace(buildWorkspaceFormsHref(workspace.tenant.slug));
-  }
-
-  function handleOpenAdminView() {
-    if (!workspace) return;
-    if (openingAdminNav) return;
-    setOptimisticView("admin");
-    rememberWorkspaceViewPref("admin");
-    setOpeningAdminNav(true);
-    router.replace(buildWorkspaceAdminHref(workspace.tenant.slug));
   }
 
   function handleSwitchBrand() {
@@ -1443,22 +1331,6 @@ function WorkspacePageInner() {
     pushTenantRoute(router, targetTenantSlug, "settings", { focus: "staff" });
   }
 
-  function handleOpenActivity(targetTenantSlug: string) {
-    if (openingActivity) return;
-    markInteractiveNav();
-    outboundNavEpochRef.current += 1;
-    setOpeningActivity(true);
-    pushTenantRoute(router, targetTenantSlug, "activity");
-  }
-
-  function handleOpenAdminDashboard(targetTenantSlug: string) {
-    if (openingAdminDashboard) return;
-    markInteractiveNav();
-    outboundNavEpochRef.current += 1;
-    setOpeningAdminDashboard(true);
-    pushTenantRoute(router, targetTenantSlug, "dashboard");
-  }
-
   function handleOpenAudits(targetTenantSlug: string) {
     if (openingAudits) return;
     markInteractiveNav();
@@ -1487,14 +1359,15 @@ function WorkspacePageInner() {
     }, SOFT_NAV_FALLBACK_MS);
   }
 
-  function handleCreateCustomForm(selectedCategoryId: string | null) {
+  function handleUploadDocument(selectedCategoryId: string | null) {
     if (!workspace) return;
+    if (blockIfOffline("Document upload")) return;
     setAddFormOpen(false);
     markInteractiveNav();
     const navEpoch = ++outboundNavEpochRef.current;
     rememberWorkspaceViewPref("forms");
-    const href = buildTenantHref(workspace.tenant.slug, "templates/new", {
-      categoryId: selectedCategoryId ?? MY_FORMS_CATEGORY_FILTER,
+    const href = buildTenantHref(workspace.tenant.slug, "templates/import-document", {
+      categoryId: selectedCategoryId ?? undefined,
     });
     navigateWithFeedback(router, href);
     window.setTimeout(() => {
@@ -1502,6 +1375,29 @@ function WorkspacePageInner() {
       if (!isLiveOnWorkspacePath()) return;
       hardNavigate(href);
     }, SOFT_NAV_FALLBACK_MS);
+  }
+
+  async function createWorkspaceFolder(name: string): Promise<string | null> {
+    if (!accessToken || !workspaceForRender.tenant.id) return "Sign in to create a folder.";
+    if (blockIfOffline("Create folder")) return "Connect to the internet to create a folder.";
+    try {
+      const response = await fetch(apiUrl("/api/categories"), {
+        method: "POST",
+        headers: { Authorization: `Bearer ${accessToken}`, "content-type": "application/json" },
+        body: JSON.stringify({ tenantId: workspaceForRender.tenant.id, name }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || `Could not create folder (${response.status}).`);
+      const createdName = typeof result.name === "string" ? result.name : name;
+      setCreateFolderOpen(false);
+      setNotification({ title: "Folder created", message: `${createdName} is ready for forms.`, tone: "success" });
+      forceWorkspaceNetworkRefetchRef.current = true;
+      setRevalidateTick((tick) => tick + 1);
+      requestWorkspaceRevalidate(tenantSlug);
+      return null;
+    } catch (reason) {
+      return reason instanceof Error ? reason.message : "Could not create the folder.";
+    }
   }
 
   async function loadAssignableStaffOptions() {
@@ -1673,7 +1569,7 @@ function WorkspacePageInner() {
       requestWorkspaceRevalidate(tenantSlug);
       setNotification({
         title: "Form moved",
-        message: "This form was moved to the selected category.",
+        message: "This form was moved to the selected folder.",
         tone: "success",
       });
     } catch (err: unknown) {
@@ -1808,7 +1704,6 @@ function WorkspacePageInner() {
         return nextWorkspace;
       });
 
-      clearRemindersForTemplate(tenantSlug, savedTemplateId);
       setQuickSettingsTemplate(null);
 
       try {
@@ -1836,7 +1731,6 @@ function WorkspacePageInner() {
         // offline cache sync is best-effort
       }
 
-      void ensureNotificationPermission();
     } catch (err: any) {
       setQuickSettingsError(err?.message || "Failed to save quick settings");
     } finally {
@@ -1917,60 +1811,6 @@ function WorkspacePageInner() {
       .filter((t): t is TemplateSummary => Boolean(t));
   }, [visibleTemplates, recentTemplateIds]);
 
-  const reminderTargets = useMemo((): TemplateReminderTarget[] => {
-    if (!visibleTemplates.length) return [];
-    return visibleTemplates
-      .map((t) =>
-        templateToReminderTarget(t.id, t.title, {
-          dueRule: t.settings?.dueRule,
-          dueDays: t.settings?.dueDays,
-          dueReminderAt: t.settings?.dueReminderAt,
-          dueRuleSetAt: t.settings?.dueRuleSetAt,
-        })
-      )
-      .filter((x): x is TemplateReminderTarget => Boolean(x));
-  }, [visibleTemplates]);
-
-  useEffect(() => {
-    if (!workspace?.templates?.length) {
-      setReminderDueTemplateIds(new Set());
-      return;
-    }
-    const due = new Set(
-      workspace.templates
-        .filter((t) =>
-          isReminderDue({
-            dueRule: t.settings?.dueRule,
-            dueDays: t.settings?.dueDays,
-            dueReminderAt: t.settings?.dueReminderAt,
-            dueRuleSetAt: t.settings?.dueRuleSetAt,
-          })
-        )
-        .map((t) => t.id)
-    );
-    setReminderDueTemplateIds(due);
-  }, [workspace?.templates]);
-
-  useEffect(() => {
-    if (reminderTargets.length > 0) {
-      void ensureNotificationPermission();
-    }
-  }, [reminderTargets.length]);
-
-  useEffect(() => {
-    const onReminder = (event: Event) => {
-      const detail = (event as CustomEvent<DueReminderDetail>).detail;
-      if (!detail || detail.tenantSlug !== tenantSlug) return;
-      setNotification({
-        title: `Reminder: ${detail.title}`,
-        message: detail.body,
-        tone: "warning",
-      });
-    };
-    window.addEventListener(DUE_REMINDER_EVENT, onReminder as EventListener);
-    return () => window.removeEventListener(DUE_REMINDER_EVENT, onReminder as EventListener);
-  }, [tenantSlug]);
-
   useEffect(() => {
     let cancelled = false;
     async function loadDraftIndicators() {
@@ -1978,14 +1818,12 @@ function WorkspacePageInner() {
         if (!cancelled) setDraftTemplateIds(new Set());
         return;
       }
-      const pairs = await Promise.all(
-        workspace.templates.map(async (template) => {
-          const draft = await dbGetDraft(workspace.tenant.slug, template.id);
-          return [template.id, Boolean(draft)] as const;
-        })
-      );
+      // Read the tenant's draft index once instead of querying every form. This
+      // keeps workspace paint light when a tenant has many templates.
+      const drafts = await dbListDraftsForTenant(workspace.tenant.slug);
       if (cancelled) return;
-      const next = new Set(pairs.filter(([, hasDraft]) => hasDraft).map(([id]) => id));
+      const templateIds = new Set(workspace.templates.map((template) => template.id));
+      const next = new Set(drafts.filter((draft) => templateIds.has(draft.templateId)).map((draft) => draft.templateId));
       setDraftTemplateIds((prev) => {
         if (prev.size === next.size && [...next].every((id) => prev.has(id))) return prev;
         return next;
@@ -2517,64 +2355,6 @@ function WorkspacePageInner() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authLoading, user, accessToken, tenantSlug, workspaceLoadKey, revalidateTick, cacheUserId, offlineFromHook]);
 
-  async function handleSeed(names: string[]) {
-    if (!accessToken || !tenantSlug) return;
-
-    setSeedBusy(true);
-    setError("");
-    try {
-      const res = await fetch(apiUrl("/api/workspace/seed"), {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          "content-type": "application/json",
-        },
-        body: JSON.stringify({ tenantSlug, names }),
-      });
-
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data?.error || `Seed failed (${res.status})`);
-
-      setSeedOpen(false);
-      setNotification({
-        title: "Categories created",
-        message: "Your new categories are ready. You can now start building forms.",
-        tone: "success",
-      });
-
-      // Refresh workspace data in-place (no route change) so users see updates immediately.
-      const refreshUrl = new URL(apiUrl("/api/workspace"));
-      refreshUrl.searchParams.set("tenantSlug", tenantSlug);
-      if (categoryId) refreshUrl.searchParams.set("categoryId", categoryId);
-
-      const refreshRes = await fetch(refreshUrl.toString(), {
-        headers: { Authorization: `Bearer ${accessToken}` },
-      });
-      const refreshData = await refreshRes.json().catch(() => ({}));
-      if (refreshRes.ok && refreshData?.tenant) {
-        const nextWorkspace = refreshData as WorkspaceData;
-        setWorkspace(nextWorkspace);
-        if (!pendingCategoryIdRef.current) {
-          setUiActiveCategoryId(null);
-        }
-        writeWorkspaceCache(cacheUserId, tenantSlug, categoryId, nextWorkspace);
-        if (nextWorkspace.selectedCategoryId) {
-          writeWorkspaceCache(cacheUserId, tenantSlug, nextWorkspace.selectedCategoryId, nextWorkspace, {
-            silent: nextWorkspace.selectedCategoryId !== categoryId,
-          });
-        }
-      } else {
-        // Fallback: trigger existing revalidation flow if direct refresh fails.
-        forceWorkspaceNetworkRefetchRef.current = true;
-        setRevalidateTick((x) => x + 1);
-      }
-    } catch (err: any) {
-      setError(err?.message || "Seed failed");
-    } finally {
-      setSeedBusy(false);
-    }
-  }
-
   useEffect(() => {
     const ts = localStorage.getItem("offlinePreparedAt");
     if (ts) {
@@ -2796,33 +2576,6 @@ function WorkspacePageInner() {
   }, [tenantSlug]);
 
   useEffect(() => {
-    if (!seedOpen || offlineFromHook) return;
-    if (!accessToken) return;
-    if (suggestionsFetchedRef.current) return;
-
-    suggestionsFetchedRef.current = true;
-    setSuggestionsLoading(true);
-    const controller = new AbortController();
-    fetch(apiUrl("/api/workspace/suggestions"), {
-      headers: { Authorization: `Bearer ${accessToken}` },
-      signal: controller.signal,
-    })
-      .then(async (res) => {
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data?.error || `Failed to load suggestions (${res.status})`);
-        return data as { suggestions?: string[] };
-      })
-      .then((data) => setSuggestions(Array.isArray(data.suggestions) ? data.suggestions : []))
-      .catch(() => {
-        suggestionsFetchedRef.current = false;
-        setSuggestions([]);
-      })
-      .finally(() => setSuggestionsLoading(false));
-
-    return () => controller.abort();
-  }, [seedOpen, accessToken, offlineFromHook]);
-
-  useEffect(() => {
     if (!tenantSlug || !workspace) return;
 
     const total = workspace.templates.length;
@@ -2930,7 +2683,7 @@ function WorkspacePageInner() {
         <div className="mx-auto max-w-7xl p-6">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white shadow-sm">
-              <LayoutDashboard className="h-5 w-5" />
+              <FileText className="h-5 w-5" />
             </div>
             <div>
               <h1 className="text-xl font-semibold">Choose a Brand</h1>
@@ -3071,7 +2824,6 @@ function WorkspacePageInner() {
 
   return (
     <div className="workspace-shell min-h-dvh">
-      <DueReminderPoller tenantSlug={tenant.slug} reminders={reminderTargets} accessToken={accessToken} />
       <div className="ws-header-accent" />
       <div className="ws-header sticky top-0 isolate bg-background/98" style={{ zIndex: Z_STICKY_HEADER }}>
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:gap-4">
@@ -3090,11 +2842,11 @@ function WorkspacePageInner() {
             </div>
             <div className="min-w-0 flex flex-col">
               <div className="flex items-center gap-2">
-                <LayoutDashboard className="h-4 w-4 text-[var(--hse-teal)]" />
+                <FileText className="h-4 w-4 text-[var(--hse-teal)]" />
                 <h1 className="truncate text-base font-semibold text-foreground">{tenant.name}</h1>
               </div>
               <p className="hidden items-center gap-2 text-sm text-[var(--hse-teal-mid)] sm:flex">
-                <span>{isAdminView ? "HSE management · ISO Pro" : "Field inspections · ISO Pro"}</span>
+                <span>Forms · ISO Pro</span>
                 <OtaBundleBadge />
               </p>
             </div>
@@ -3106,7 +2858,6 @@ function WorkspacePageInner() {
             </div>
             <ConnectivityIndicator />
 
-            {accessToken && tenantSlug ? <WorkspaceMessageInboxButton /> : null}
 
             <div className="relative">
               <button
@@ -3155,21 +2906,9 @@ function WorkspacePageInner() {
                           }}
                         >
                           <FolderTree className="h-4 w-4" />
-                          Manage categories
+                          Manage folders
                         </button>
-                        <button
-                          type="button"
-                          role="menuitem"
-                          className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm hover:bg-foreground/5"
-                          onClick={() => {
-                            setMenuOpen(false);
-                            if (blockIfOffline("Categories")) return;
-                            setSeedOpen(true);
-                          }}
-                        >
-                          <Plus className="h-4 w-4" />
-                          Add categories
-                        </button>
+
                       </>
                     ) : null}
 
@@ -3183,7 +2922,7 @@ function WorkspacePageInner() {
                             setMenuOpen(false);
                             const navEpoch = ++outboundNavEpochRef.current;
                             rememberWorkspaceViewPref("forms");
-                            const href = buildTenantHref(tenant.slug, "templates/new", {
+                            const href = buildTenantHref(tenant.slug, "templates/import-document", {
                               categoryId: workspaceForRender.selectedCategoryId || undefined,
                             });
                             navigateWithFeedback(router, href);
@@ -3195,28 +2934,13 @@ function WorkspacePageInner() {
                           }}
                         >
                           <Plus className="h-4 w-4" />
-                          Create custom form
+                          Add a form
                         </button>
 
                       </>
                     ) : null}
 
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm hover:bg-foreground/5"
-                      onClick={() => {
-                        setMenuOpen(false);
-                        if (blockIfOffline("Staff training")) return;
-                        navigateWithFeedback(
-                          router,
-                          `/workspace/training?tenantSlug=${encodeURIComponent(tenant.slug)}`,
-                        );
-                      }}
-                    >
-                      <GraduationCap className="h-4 w-4" />
-                      Staff training
-                    </button>
+
 
                     {isCapacitorNativeApp() ? (
                       <button
@@ -3436,168 +3160,17 @@ function WorkspacePageInner() {
 
         {workspace && switchingCategory ? (
           <div className="mb-4 rounded-md border border-blue-300 bg-blue-50 p-3 text-sm text-blue-900">
-            Loading this category in the background. Your current workspace stays open so you can keep working while the new
-            category warms from cache.
+            Loading this folder in the background. Your current workspace stays open so you can keep working while the new
+            folder warms from cache.
           </div>
-        ) : null}
-
-        {isAdminView ? (
-          <section className="ws-panel mb-4 overflow-hidden">
-            <div className="ws-admin-hero relative overflow-hidden border-b border-[color-mix(in_srgb,var(--hse-teal)_12%,transparent)] px-4 py-5 sm:px-5 sm:py-6">
-              <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(0,61,51,0.08),transparent_50%)]" />
-              <div className="absolute -right-12 top-0 h-32 w-32 rounded-full bg-sky-300/25 blur-3xl" />
-              <div className="relative flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-                <div className="max-w-2xl space-y-2">
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--hse-teal-mid)]">
-                    HSE console
-                  </p>
-                  <h2 className="text-2xl font-semibold tracking-tight text-[var(--hse-charcoal)] sm:text-3xl">
-                    Health, safety &amp; environment management
-                  </h2>
-                  <p className="max-w-xl text-sm leading-6 text-[var(--accent-soft)] sm:text-base">
-                    Configure categories, staff, and compliance settings for this brand. Open field inspections when your team is ready to run checklists or review submissions.
-                  </p>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={handleOpenFormsWorkspace}
-                  disabled={openingFormsNav}
-                  className="ws-btn-primary nav-pressable inline-flex h-11 items-center justify-center gap-2 px-4 text-sm transition hover:translate-y-[-1px] disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  {openingFormsNav ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                  {openingFormsNav ? "Opening forms…" : "Open forms workspace"}
-                </button>
-              </div>
-
-              <div className="grid gap-2 sm:grid-cols-3">
-                {/* HSE console admin navigation buttons removed for now.
-                    Native Capacitor routing for these deep links was unstable.
-                    Users can still open the forms workspace from above. */}
-              </div>
-            </div>
-
-            <div className="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-4">
-              <button
-                type="button"
-                onClick={() => handleOpenAudits(tenant.slug)}
-                disabled={openingAudits}
-                className="ws-action-card nav-pressable group p-4 text-left disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                <div className="flex items-start gap-3">
-                  <span className="ws-icon-indigo inline-flex h-11 w-11 items-center justify-center rounded-2xl">
-                    {openingAudits ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />}
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block text-sm font-medium">{openingAudits ? "Opening…" : "View forms"}</span>
-                    <span className="mt-1 block text-xs text-foreground/65">Drafts and submitted records</span>
-                  </span>
-                </div>
-              </button>
-
-              {canCreateForms ? (
-                <button
-                  type="button"
-                  onClick={() => handleCreateCustomForm(workspace?.selectedCategoryId ?? null)}
-                  className="ws-action-card nav-pressable group p-4 text-left"
-                >
-                  <div className="flex items-start gap-3">
-                    <span className="ws-icon-emerald inline-flex h-11 w-11 items-center justify-center rounded-2xl">
-                      <Plus className="h-4 w-4" />
-                    </span>
-                    <span className="min-w-0">
-                      <span className="block text-sm font-medium">Create form</span>
-                      <span className="mt-1 block text-xs text-foreground/65">Build a new checklist template</span>
-                    </span>
-                  </div>
-                </button>
-              ) : null}
-
-              <button
-                type="button"
-                onClick={() => handleOpenActivity(tenant.slug)}
-                disabled={openingActivity}
-                className="ws-action-card nav-pressable group p-4 text-left disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                <div className="flex items-start gap-3">
-                  <span className="ws-icon-sky inline-flex h-11 w-11 items-center justify-center rounded-2xl">
-                    {openingActivity ? <Loader2 className="h-4 w-4 animate-spin" /> : <Activity className="h-4 w-4" />}
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block text-sm font-medium">{openingActivity ? "Opening…" : "Activity monitor"}</span>
-                    <span className="mt-1 block text-xs text-foreground/65">Track staff and system actions</span>
-                  </span>
-                </div>
-              </button>
-
-              {canAccessSettings ? (
-                <button
-                  type="button"
-                  onClick={() => handleOpenSettings(tenant.slug)}
-                  disabled={openingSettings}
-                  className="ws-action-card nav-pressable group p-4 text-left disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  <div className="flex items-start gap-3">
-                    <span className="ws-icon-violet inline-flex h-11 w-11 items-center justify-center rounded-2xl">
-                      {openingSettings ? <Loader2 className="h-4 w-4 animate-spin" /> : <Settings className="h-4 w-4" />}
-                    </span>
-                    <span className="min-w-0">
-                      <span className="block text-sm font-medium">{openingSettings ? "Opening…" : "Brand settings"}</span>
-                      <span className="mt-1 block text-xs text-foreground/65">Logo, compliance, and preferences</span>
-                    </span>
-                  </div>
-                </button>
-              ) : null}
-
-              {canAccessSettings ? (
-                <button
-                  type="button"
-                  onClick={() => handleOpenAdminDashboard(tenant.slug)}
-                  disabled={openingAdminDashboard}
-                  className="ws-action-card nav-pressable group p-4 text-left disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  <div className="flex items-start gap-3">
-                    <span className="ws-icon-violet inline-flex h-11 w-11 items-center justify-center rounded-2xl">
-                      {openingAdminDashboard ? <Loader2 className="h-4 w-4 animate-spin" /> : <LayoutDashboard className="h-4 w-4" />}
-                    </span>
-                    <span className="min-w-0">
-                      <span className="block text-sm font-medium">{openingAdminDashboard ? "Opening…" : "Admin dashboard"}</span>
-                      <span className="mt-1 block text-xs text-foreground/65">Compliance metrics, alerts, and staff performance</span>
-                    </span>
-                  </div>
-                </button>
-              ) : null}
-
-              {canStaffManage ? (
-                <button
-                  type="button"
-                  onClick={() => handleOpenStaffManagement(tenant.slug)}
-                  disabled={openingStaff}
-                  className="ws-action-card nav-pressable group p-4 text-left disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  <div className="flex items-start gap-3">
-                    <span className="ws-icon-emerald inline-flex h-11 w-11 items-center justify-center rounded-2xl">
-                      {openingStaff ? <Loader2 className="h-4 w-4 animate-spin" /> : <Users2 className="h-4 w-4" />}
-                    </span>
-                    <span className="min-w-0">
-                      <span className="block text-sm font-medium">{openingStaff ? "Opening…" : "Staff management"}</span>
-                      <span className="mt-1 block text-xs text-foreground/65">Invite, update, and remove brand staff</span>
-                    </span>
-                  </div>
-                </button>
-              ) : null}
-            </div>
-
-            <MobileAppInstallBanner placement="workspace" variant="inline" />
-          </section>
         ) : null}
 
         {isFormsView ? (
           <div id="workspace-forms" className="grid gap-3">
             <div className="ws-panel flex flex-wrap items-center justify-between gap-2 px-4 py-3">
               <div>
-                <div className="text-xs font-semibold uppercase tracking-wide text-[var(--hse-teal)]">Field inspections</div>
-                <div className="text-sm text-slate-600">Start checklists, resume drafts, and review submitted HSE records.</div>
+                <div className="text-xs font-semibold uppercase tracking-wide text-[var(--hse-teal)]">Forms</div>
+                <div className="text-sm text-slate-600">Open a form to continue a draft or start a submission.</div>
               </div>
               <div className="flex items-center gap-2">
                 <button
@@ -3609,17 +3182,7 @@ function WorkspacePageInner() {
                   {openingAudits ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
                   {openingAudits ? "Opening…" : "Submitted forms"}
                 </button>
-                {canAccessSettings ? (
-                  <button
-                    type="button"
-                    onClick={handleOpenAdminView}
-                    disabled={openingAdminNav}
-                    className="ws-btn-ghost nav-pressable inline-flex h-9 items-center justify-center gap-2 px-4 text-sm disabled:opacity-60"
-                  >
-                    {openingAdminNav ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
-                    HSE console
-                  </button>
-                ) : null}
+
               </div>
             </div>
 
@@ -3736,7 +3299,7 @@ function WorkspacePageInner() {
                 <div className="mt-3 flex flex-col gap-2 sm:flex-row">
                   <button
                     type="button"
-                    onClick={() => handleCreateCustomForm(null)}
+                    onClick={() => setAddFormOpen(true)}
                     className="inline-flex h-10 items-center justify-center rounded-md bg-foreground px-4 text-background"
                   >
                     Create a form
@@ -3748,12 +3311,12 @@ function WorkspacePageInner() {
                   >
                     Browse form library
                   </button>
-                  {canManageCategories ? <button type="button" onClick={openWorkspaceSeedFromTour} className="inline-flex h-10 items-center justify-center rounded-md border border-foreground/20 px-4 hover:bg-foreground/5">Create a category (optional)</button> : null}
+                  {canManageCategories ? <button type="button" onClick={() => setCreateFolderOpen(true)} className="inline-flex h-10 items-center justify-center rounded-md border border-foreground/20 px-4 hover:bg-foreground/5">Create a folder (optional)</button> : null}
                 </div>
               </div>
             ) : templates.length === 0 ? (
               <div className="rounded-lg border border-foreground/20 bg-background p-6">
-                <h2 className="text-lg font-semibold">No forms in this category yet.</h2>
+                <h2 className="text-lg font-semibold">No forms in this folder yet.</h2>
                 <p className="mt-1 text-sm text-foreground/70">Add a form from the library to get started.</p>
                 <div className="mt-4 flex flex-col gap-2 sm:flex-row">
                   <button
@@ -3764,13 +3327,7 @@ function WorkspacePageInner() {
                     <Plus className="h-4 w-4" />
                     Add a form
                   </button>
-                  <Link
-                    href={`/workspace/training?tenantSlug=${encodeURIComponent(tenant.slug)}`}
-                    className="inline-flex h-11 items-center justify-center gap-2 rounded-md border border-foreground/20 px-4 hover:bg-foreground/5"
-                  >
-                    <GraduationCap className="h-4 w-4" />
-                    Staff training
-                  </Link>
+
                 </div>
               </div>
             ) : (
@@ -3838,16 +3395,6 @@ function WorkspacePageInner() {
                             )}
                           </div>
                           <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                            <div
-                              className={
-                                "inline-flex rounded-full border px-2 py-0.5 text-[11px] font-medium " +
-                                (reminderDueTemplateIds.has(t.id)
-                                  ? "border-red-300/80 bg-red-50 text-red-800"
-                                  : "border-foreground/15 bg-foreground/[0.03] text-foreground/60")
-                              }
-                            >
-                              {templateDueStatusLabel(t)}
-                            </div>
                             {draftTemplateIds.has(t.id) ? (
                               <div className="inline-flex rounded-full border border-amber-300/80 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800">
                                 Saved draft
@@ -3886,7 +3433,7 @@ function WorkspacePageInner() {
                               >
                                 {canManageCategories && categories.length > 0 ? (
                                   <div className="border-b border-foreground/10 px-3 py-2">
-                                    <div className="text-xs font-medium text-foreground/55">Move to category</div>
+                                    <div className="text-xs font-medium text-foreground/55">Move to folder</div>
                                     <select
                                       className="mt-1 h-9 w-full rounded-lg border border-foreground/15 bg-background px-2 text-sm"
                                       value={t.categoryId || ""}
@@ -3918,55 +3465,6 @@ function WorkspacePageInner() {
                                 >
                                   Quick settings
                                 </button>
-                                <button
-                                  type="button"
-                                  className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm hover:bg-foreground/5"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setCardMenuTemplateId(null);
-                                    const navEpoch = ++outboundNavEpochRef.current;
-                                    rememberWorkspaceViewPref("forms");
-                                    const href = buildTenantHref(tenant.slug, "templates/new", {
-                                      editTemplateId: t.id,
-                                      categoryId: t.categoryId || undefined,
-                                    });
-                                    navigateWithFeedback(router, href);
-                                    window.setTimeout(() => {
-                                      if (outboundNavEpochRef.current !== navEpoch) return;
-                                      if (!isLiveOnWorkspacePath()) return;
-                                      hardNavigate(href);
-                                    }, SOFT_NAV_FALLBACK_MS);
-                                  }}
-                                >
-                                  Edit form structure
-                                </button>
-                                <button
-                                  type="button"
-                                  className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm hover:bg-foreground/5"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setCardMenuTemplateId(null);
-                                    const editLink = `${window.location.origin}${buildTenantHref(tenant.slug, "templates/new", {
-                                      editTemplateId: t.id,
-                                      categoryId: t.categoryId || undefined,
-                                    })}`;
-                                    navigator.clipboard.writeText(editLink).then(() => {
-                                      setNotification({
-                                        title: "Link copied",
-                                        message: "The edit link is ready to share.",
-                                        tone: "success",
-                                      });
-                                    }).catch(() => {
-                                      setNotification({
-                                        title: "Copy failed",
-                                        message: "Your browser blocked clipboard access, so copy the form link manually.",
-                                        tone: "warning",
-                                      });
-                                    });
-                                  }}
-                                >
-                                  Copy edit link
-                                </button>
                               </FloatingActionMenu>
                             </div>
                           ) : null}
@@ -3984,21 +3482,9 @@ function WorkspacePageInner() {
               </div>
             )}
           </div>
-        ) : canSeeAdminHub ? (
-          <div className="rounded-xl border border-dashed border-foreground/20 bg-background/80 p-5 text-sm text-foreground/70">
-            Admins land on HSE management first. Open field inspections when you need checklists, drafts, or submitted records.
-          </div>
         ) : null}
       </div>
 
-      <WorkspaceSeedModal
-        open={seedOpen}
-        onClose={() => (seedBusy ? null : setSeedOpen(false))}
-        onSubmit={handleSeed}
-        busy={seedBusy}
-        suggestions={suggestions}
-        loadingSuggestions={suggestionsLoading}
-      />
 
       <WorkspaceTourModal
         open={workspaceTourOpen}
@@ -4013,9 +3499,20 @@ function WorkspacePageInner() {
           categories={workspace.categories}
           defaultCategoryId={workspace.selectedCategoryId}
           onAddFromTemplates={handleAddFromTemplates}
-          onCreateCustom={handleCreateCustomForm}
+          onUploadDocument={handleUploadDocument}
         />
       ) : null}
+
+      {isFormsView ? (
+        <WorkspaceCreateFab
+          canCreateForm={canCreateForms}
+          canCreateFolder={canManageCategories}
+          onAddForm={() => setAddFormOpen(true)}
+          onAddFolder={() => setCreateFolderOpen(true)}
+        />
+      ) : null}
+
+      <CreateFolderModal open={createFolderOpen} onClose={() => setCreateFolderOpen(false)} onCreate={createWorkspaceFolder} />
 
       <NotificationModal
         open={confirmOfflineOpen}
@@ -4056,7 +3553,6 @@ function WorkspacePageInner() {
         onSave={saveQuickSettings}
       />
 
-      {tenantSlug ? <BrandCopilotHost tenantSlug={tenantSlug} /> : null}
     </div>
   );
 }

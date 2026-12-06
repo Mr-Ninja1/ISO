@@ -8,6 +8,11 @@ export type CachedAuditRow = {
   template: { title: string };
   /** This submission's full record is loaded from connected Google Drive on open. */
   archived?: boolean;
+  /** This submitted form is stored as a completed PDF, not a payload report. */
+  documentPdf?: boolean;
+  /** The PDF is waiting for Google Drive archival. */
+  archivePending?: boolean;
+  filename?: string;
   /** Saved on device; may still be syncing to the server. */
   devicePending?: boolean;
 };

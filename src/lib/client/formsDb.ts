@@ -15,6 +15,16 @@ export type DbTemplateRow = {
   cachedAt: number;
 };
 
+export type DbDocumentAssetRow = {
+  key: string;
+  tenantSlug: string;
+  templateId: string;
+  bytes: ArrayBuffer;
+  /** Template version whose source PDF is stored here. Missing on older cache rows. */
+  sourceUpdatedAt?: string;
+  updatedAtLocal: number;
+};
+
 export type DbDraftRow = {
   tenantSlug: string;
   templateId: string;
@@ -40,6 +50,7 @@ export type DbOutboxRow = {
 
 class IsoFormsDb extends Dexie {
   templates!: Table<DbTemplateRow, string>;
+  documents!: Table<DbDocumentAssetRow, string>;
   drafts!: Table<DbDraftRow, string>;
   outbox!: Table<DbOutboxRow, string>;
 
@@ -62,6 +73,12 @@ class IsoFormsDb extends Dexie {
           await tx.table("outbox").update((row as DbOutboxRow).id, { clientSubmissionId: submissionId });
         }
       }
+    });
+    this.version(3).stores({
+      templates: "&key, tenantSlug, templateId, updatedAt, cachedAt",
+      drafts: "&key, tenantSlug, templateId, updatedAtLocal",
+      outbox: "&id, tenantSlug, templateId, createdAt, clientSubmissionId",
+      documents: "&key, tenantSlug, templateId, updatedAtLocal",
     });
 
     this.templates.mapToClass(class {});
@@ -108,6 +125,22 @@ export async function dbPutTemplate(row: Omit<DbTemplateRow, "cachedAt">): Promi
   const db = getDb();
   if (!db) return;
   await db.templates.put({ ...row, cachedAt: Date.now(), key: templateKey(row.tenantSlug, row.templateId) } as any);
+}
+
+function documentAssetKey(tenantSlug: string, templateId: string) {
+  return `${tenantSlug}:${templateId}`;
+}
+
+export async function dbGetDocumentAsset(tenantSlug: string, templateId: string): Promise<DbDocumentAssetRow | null> {
+  const db = getDb();
+  if (!db) return null;
+  return (await db.documents.get(documentAssetKey(tenantSlug, templateId))) ?? null;
+}
+
+export async function dbPutDocumentAsset(row: Omit<DbDocumentAssetRow, "key" | "updatedAtLocal">): Promise<void> {
+  const db = getDb();
+  if (!db) return;
+  await db.documents.put({ ...row, key: documentAssetKey(row.tenantSlug, row.templateId), updatedAtLocal: Date.now() });
 }
 
 export async function dbGetDraft(

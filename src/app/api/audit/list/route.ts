@@ -115,10 +115,12 @@ export async function GET(req: Request) {
 
   let archiveRows: Array<Record<string, unknown>> = [];
   let archiveCountTotal = 0;
+  let documentRows: Array<Record<string, unknown>> = [];
+  let documentCountTotal = 0;
+  const svc = createServiceRoleSupabase();
   if (!since && statusFilter !== "DRAFT") {
     const liveTotal = liveCount || 0;
     const archiveOffset = Math.max(0, offset - liveTotal);
-    const svc = createServiceRoleSupabase();
     if (svc) {
       const { count } = await svc.from("audit_archives").select("id", { count: "exact", head: true }).eq("tenant_id", tenant.id).is("restored_at", null);
       archiveCountTotal = count || 0;
@@ -137,10 +139,40 @@ export async function GET(req: Request) {
       }
     }
   }
-  const hasMore = since ? false : offset + serialized.length + archiveRows.length < (liveCount || 0) + archiveCountTotal;
-  const nextOffset = offset + serialized.length + archiveRows.length;
+  if (svc && statusFilter !== "DRAFT") {
+    let docsQuery = svc.from("document_submission_archives")
+      .select("id,template_id,status,created_at,uploaded_at,filename,form_templates(title)", { count: "exact" })
+      .eq("tenant_id", tenant.id)
+      .order("created_at", { ascending: false });
+    if (since) docsQuery = docsQuery.gt("created_at", since.toISOString()).limit(pageSize);
+    else docsQuery = docsQuery.range(offset, offset + pageSize - 1);
+    const { data: docs, count: docsCount } = await docsQuery;
+    documentCountTotal = since ? (docs || []).length : docsCount || 0;
+    documentRows = (docs || []).map((row) => {
+      const formTemplate = row.form_templates as { title?: string } | null;
+      const updatedAt = (row.uploaded_at as string | null) || (row.created_at as string);
+      return {
+        id: row.id as string,
+        status: "SUBMITTED",
+        templateId: row.template_id as string,
+        createdAt: new Date(row.created_at as string).toISOString(),
+        updatedAt: new Date(updatedAt).toISOString(),
+        submittedAt: new Date(row.created_at as string).toISOString(),
+        template: { title: formTemplate?.title || "Submitted form" },
+        documentPdf: true,
+        archived: row.status === "uploaded",
+        archivePending: row.status === "queued",
+        filename: row.filename as string,
+      };
+    });
+  }
 
-  const allSerialized = [...serialized, ...archiveRows];
+  const allRows = [...serialized, ...archiveRows, ...documentRows]
+    .sort((a, b) => +new Date(b.updatedAt as string) - +new Date(a.updatedAt as string));
+  const allSerialized = since ? allRows : allRows.slice(0, pageSize);
+  const totalCount = (liveCount || 0) + archiveCountTotal + documentCountTotal;
+  const hasMore = since ? false : offset + allSerialized.length < totalCount;
+  const nextOffset = offset + allSerialized.length;
   const maxUpdatedAt = allSerialized[0]?.updatedAt as string || since?.toISOString() || null;
 
   return NextResponse.json(
