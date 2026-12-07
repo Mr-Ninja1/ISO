@@ -13,6 +13,12 @@ const apiDir = path.join(root, "src", "app", "api");
 const apiBackup = path.join(root, "src", "app", "__api_server_only__");
 const outDir = path.join(root, "out");
 const shellSlug = "_";
+const webDynamicRouteFiles = [
+  path.join(root, "src", "app", "[tenantSlug]", "templates", "import-document", "page.tsx"),
+  path.join(root, "src", "app", "[tenantSlug]", "audits", "page.tsx"),
+  path.join(root, "src", "app", "[tenantSlug]", "settings", "page.tsx"),
+];
+const dynamicRouteSourceBackups = new Map();
 
 const azureHost = "iso-pro-b0grfvh9hcc5chgf.southafricanorth-01.azurewebsites.net";
 const apiBase =
@@ -42,8 +48,26 @@ function run(command, args, env = {}) {
     env: { ...process.env, ...env },
   });
   if (result.status !== 0) {
-    process.exit(result.status ?? 1);
+    throw new Error(`${command} ${args.join(" ")} failed with status ${result.status ?? "unknown"}`);
   }
+}
+
+/** Native OTA bundles are static exports; omit web-server rendering directives only while building them. */
+function prepareRoutesForStaticExport() {
+  for (const filePath of webDynamicRouteFiles) {
+    if (!fs.existsSync(filePath)) continue;
+    const source = fs.readFileSync(filePath, "utf8");
+    if (!/^export const dynamic = "force-dynamic";\r?\n/gm.test(source)) continue;
+    dynamicRouteSourceBackups.set(filePath, source);
+    fs.writeFileSync(filePath, source.replace(/^export const dynamic = "force-dynamic";\r?\n/gm, ""));
+  }
+}
+
+function restoreWebDynamicRoutes() {
+  for (const [filePath, source] of dynamicRouteSourceBackups) {
+    fs.writeFileSync(filePath, source);
+  }
+  dynamicRouteSourceBackups.clear();
 }
 
 /** Copy + delete avoids EPERM on Windows when the IDE locks src/app/api. */
@@ -147,6 +171,7 @@ try {
     console.log("[capacitor-build] NEXT_PUBLIC_NATIVE_BUILD not set; using 1. Set it when shipping a new APK.");
   }
   moveApiAside();
+  prepareRoutesForStaticExport();
   const nextDir = path.join(root, ".next");
   if (fs.existsSync(nextDir)) {
     try {
@@ -199,5 +224,6 @@ try {
     console.log("[capacitor-build] Done. Open Android Studio: npm run cap:open-android");
   }
 } finally {
+  restoreWebDynamicRoutes();
   restoreApi();
 }
