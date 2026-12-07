@@ -103,7 +103,7 @@ export function DocumentImportClient({ tenantSlug }: { tenantSlug: string }) {
     const timer = window.setInterval(() => {
       setBuildProgress((value) => Math.min(92, value + Math.max(1, (92 - value) * 0.075)));
       setBuildProgressStep((value) => Math.min(buildProgressSteps.length - 1, value + 1));
-    }, 1800);
+    }, 850);
     return () => window.clearInterval(timer);
   }, [building, buildProgressSteps.length]);
 
@@ -140,6 +140,7 @@ export function DocumentImportClient({ tenantSlug }: { tenantSlug: string }) {
       setError(!token ? "Sign in before adding a form." : "Choose a document first.");
       return;
     }
+    const buildStartedAt = Date.now();
     setBusy(true);
     setBuilding(true);
     setBuildProgress(5);
@@ -168,6 +169,11 @@ export function DocumentImportClient({ tenantSlug }: { tenantSlug: string }) {
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not build the form.");
     } finally {
+      // Keep the progress feedback visible even when the API responds from a
+      // warm cache or the rebuild finishes quickly.
+      const minimumVisibleMs = 1200;
+      const remainingVisibleMs = minimumVisibleMs - (Date.now() - buildStartedAt);
+      if (remainingVisibleMs > 0) await new Promise((resolve) => window.setTimeout(resolve, remainingVisibleMs));
       setBusy(false);
       setBuilding(false);
       setBuildProgress(0);

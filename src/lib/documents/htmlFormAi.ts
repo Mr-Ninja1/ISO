@@ -354,10 +354,37 @@ export async function generateHtmlFormFromDocument(file: File): Promise<{ htmlFo
     const repaired = parseJson(repairedRaw) as { htmlForm?: unknown };
     const normalizedRepair = normalizeGeneratedLayout(repaired?.htmlForm ?? repaired, fallbackTitle, parsed.printedText, sourceOrientation);
     const repairedForm = validateHtmlFormDocument(normalizedRepair.candidate);
-    const remaining = missingPrintedLines(parsed.printedText, repairedForm);
+    let finalForm = repairedForm;
+    let finalNotes = normalizedRepair.notes;
+    let remaining = missingPrintedLines(parsed.printedText, repairedForm);
+    if (remaining.length) {
+      // A broad schema repair can fix structure while still dropping small
+      // printed details. Make one focused pass over only those omissions.
+      try {
+        const detailRepairRaw = await geminiGenerateContent({
+          systemInstruction: REPAIR_PROMPT,
+          parts: [
+            { text: `The previous repair still omitted printed text. Make a focused correction to this schema while preserving its layout and all existing correct content. Add every visible omitted line below in its original location. For printed table values and fixed row labels, keep them static in the corresponding table row label or header; do not turn them into fillable fields. These source lines are authoritative, but do not add anything that is not visible in the source.\n\nCurrent schema:\n${JSON.stringify(repairedForm)}\n\nPrinted text still omitted:\n${remaining.map((line) => `- ${line}`).join("\n")}` },
+            { inline_data: { mime_type: encoded.mimeType, data: encoded.data } },
+          ],
+          json: true,
+          thinkingLevel: "low",
+          temperature: 0.1,
+        });
+        const detailRepair = parseJson(detailRepairRaw) as { htmlForm?: unknown };
+        const normalizedDetail = normalizeGeneratedLayout(detailRepair?.htmlForm ?? detailRepair, fallbackTitle, parsed.printedText, sourceOrientation);
+        const detailForm = validateHtmlFormDocument(normalizedDetail.candidate);
+        const detailRemaining = missingPrintedLines(parsed.printedText, detailForm);
+        finalForm = detailForm;
+        finalNotes = normalizedDetail.notes;
+        remaining = detailRemaining;
+      } catch {
+        // Keep the valid first repair and surface its remaining omissions in review.
+      }
+    }
     return {
-      htmlForm: repairedForm,
-      reviewNotes: [...normalizedRepair.notes, ...(remaining.length ? [`Check that these printed labels are present: ${remaining.slice(0, 6).join("; ")}`] : [])],
+      htmlForm: finalForm,
+      reviewNotes: [...finalNotes, ...(remaining.length ? [`Check that these printed labels are present: ${remaining.slice(0, 6).join("; ")}`] : [])],
     };
   } catch (repairError) {
     if (firstForm) return { htmlForm: firstForm, reviewNotes: [...normalized.notes, ...(missing.length ? [`Some printed labels may be missing: ${missing.slice(0, 6).join("; ")}`] : [])] };
