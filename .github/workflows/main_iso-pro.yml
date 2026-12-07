@@ -85,6 +85,7 @@ jobs:
           mkdir -p deploy-bundle/.next/static deploy-bundle/public
           cp -R .next/static/. deploy-bundle/.next/static/
           cp -R public/. deploy-bundle/public/
+          cp tools/start-server.mjs deploy-bundle/start-server.mjs
 
           bundle_name="$(node -e 'console.log(require("./public/ota/production/manifest.json").bundleUrl.split("/").pop())')"
           test -n "$bundle_name"
@@ -104,7 +105,7 @@ jobs:
           echo "Verified OTA archive in deployment package: $bundle_name"
 
           # Azure App Service runs npm start — point it at the standalone server.
-          node -e "const fs=require('fs'); const p='deploy-bundle/package.json'; const j=JSON.parse(fs.readFileSync(p,'utf8')); j.scripts={...(j.scripts||{}),start:'node server.js'}; fs.writeFileSync(p, JSON.stringify(j,null,2));"
+          node -e "const fs=require('fs'); const p='deploy-bundle/package.json'; const j=JSON.parse(fs.readFileSync(p,'utf8')); j.scripts={...(j.scripts||{}),start:'node start-server.mjs'}; fs.writeFileSync(p, JSON.stringify(j,null,2));"
 
       - name: Upload artifact for deployment job
         uses: actions/upload-artifact@v4
@@ -158,4 +159,4 @@ jobs:
           app-name: 'iso-pro'
           slot-name: 'Production'
           package: deploy
-          startup-command: 'node server.js'
+          startup-command: 'node start-server.mjs'
