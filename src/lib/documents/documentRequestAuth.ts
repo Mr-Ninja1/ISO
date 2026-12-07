@@ -2,6 +2,7 @@ import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { hasPermission, type AppPermission } from "@/lib/roleGate";
 import { createSupabaseWithBearer } from "@/lib/supabase/routeClient";
+import { createServiceRoleSupabase } from "@/lib/supabase/serviceRole";
 
 function getBearerToken(req: Request) {
   const header = req.headers.get("authorization") || req.headers.get("Authorization") || "";
@@ -21,20 +22,27 @@ export async function authorizeDocumentRequest(req: Request, tenantSlug: string,
   if (!authData.user) return { response: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) } as const;
 
   const supabase = createSupabaseWithBearer(token);
-  const { data: tenant, error: tenantError } = await supabase
+  // Resolve the slug with the server key, then authorize only through the
+  // caller's RLS-protected membership row. Tenant-table RLS can hide a valid
+  // tenant from the direct lookup made by native bearer-token requests.
+  const serviceSupabase = createServiceRoleSupabase();
+  if (!serviceSupabase) return { response: NextResponse.json({ error: "Workspace lookup is unavailable" }, { status: 503 }) } as const;
+  const { data: tenant, error: tenantError } = await serviceSupabase
     .from("tenants")
     .select("id,slug,name,logo_url")
     .eq("slug", tenantSlug)
     .maybeSingle();
-  if (tenantError || !tenant) return { response: NextResponse.json({ error: "Tenant not found" }, { status: 404 }) } as const;
+  if (tenantError) return { response: NextResponse.json({ error: "Could not resolve workspace" }, { status: 503 }) } as const;
+  if (!tenant) return { response: NextResponse.json({ error: "Tenant not found" }, { status: 404 }) } as const;
 
   const { data: membership, error: membershipError } = await supabase
     .from("tenant_members")
     .select("role")
-    .eq("tenant_id", tenant.id)
     .eq("user_id", authData.user.id)
+    .eq("tenant_id", tenant.id)
     .maybeSingle();
-  if (membershipError || !membership) return { response: NextResponse.json({ error: "Forbidden" }, { status: 403 }) } as const;
+  if (membershipError) return { response: NextResponse.json({ error: "Could not resolve workspace access" }, { status: 403 }) } as const;
+  if (!membership) return { response: NextResponse.json({ error: "You do not have access to this workspace" }, { status: 403 }) } as const;
   if (!hasPermission(membership.role, permission)) {
     return { response: NextResponse.json({ error: "Insufficient role permissions" }, { status: 403 }) } as const;
   }
