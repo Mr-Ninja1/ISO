@@ -127,7 +127,7 @@ export function HtmlDocumentRunner({
     setStatus("");
     formRef.current.classList.add("pdf-exporting");
     try {
-      const blob = await generatePdfBlobFromElement(formRef.current, { orientation: resolveHtmlFormOrientation(layout), scale: 2, documentTitle: schema.title });
+      const blob = await generatePdfBlobFromElement(formRef.current, { orientation: resolveHtmlFormOrientation(layout), scale: 2.5, documentTitle: schema.title });
       setCompletedPdf(blob);
       const filename = `${schema.title.replace(/[^a-z0-9-_ ]/gi, "").trim() || "completed-form"}.pdf`;
       if (!accessToken || isAppOffline()) {

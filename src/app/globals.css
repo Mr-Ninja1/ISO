@@ -1653,8 +1653,8 @@ body {
     --ws-card-subtitle: #4a635f;
 }
 
-.pdf-generation-mode,
-.pdf-generation-mode * {
+.pdf-generation-mode:not(.html-form-document),
+.pdf-generation-mode:not(.html-form-document) * {
     color: #000000 !important;
     border-color: #333333 !important;
     background-image: none !important;
@@ -2035,11 +2035,15 @@ body {
 }
 
 @media print {
-    .html-form-document { gap: 0; }
+    .html-form-document { gap: 0; width: 100%; overflow: visible; }
     .html-form-page { width: 210mm; min-height: 297mm; padding: 10mm 12mm; box-shadow: none; }
     .html-form-page-landscape { width: 297mm; min-height: 210mm; aspect-ratio: auto; }
+    .html-form-page + .html-form-page { break-before: page; page-break-before: always; }
+    .html-form-section > h2 { break-after: avoid; page-break-after: avoid; }
+    .html-form-split { break-inside: avoid; page-break-inside: avoid; }
     .html-form-add-row { display: none; }
     .html-form-option-button { min-height: 0; padding: 0 2px; }
     .html-form-table tr, .html-form-matrix tr, .html-form-field-row, .html-form-signature-cell { break-inside: avoid; page-break-inside: avoid; }
     .html-form-table thead { display: table-header-group; }
+    .html-form-document, .html-form-document * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }

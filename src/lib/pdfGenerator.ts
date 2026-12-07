@@ -103,9 +103,12 @@ function getPageSizeMm(orientation: "portrait" | "landscape") {
   };
 }
 
-function getTargetRenderWidthPx(orientation: "portrait" | "landscape") {
+function getTargetRenderWidthPx(
+  orientation: "portrait" | "landscape",
+  marginMm = DEFAULT_MARGIN_MM,
+) {
   const page = getPageSizeMm(orientation);
-  return Math.round((page.width - DEFAULT_MARGIN_MM * 2) * PX_PER_MM);
+  return Math.round((page.width - marginMm * 2) * PX_PER_MM);
 }
 
 /**
@@ -360,9 +363,10 @@ async function renderPdfCanvasBand(
   scale: number,
   bandHeightPx: number,
   html2canvasModule: typeof import("html2canvas"),
+  pageMarginMm = DEFAULT_MARGIN_MM,
 ) {
   const { default: html2canvas } = html2canvasModule;
-  const targetWidthPx = getTargetRenderWidthPx(orientation);
+  const targetWidthPx = getTargetRenderWidthPx(orientation, pageMarginMm);
   const effectiveScale = resolveNativeCaptureScale(
     scale,
     targetWidthPx,
@@ -405,6 +409,7 @@ async function captureMountedCloneBands(
   html2canvasModule: typeof import("html2canvas"),
   onBand: BandConsumer,
   bandOptions?: CaptureBandOptions,
+  pageMarginMm = DEFAULT_MARGIN_MM,
 ): Promise<number> {
   const totalHeight = Math.max(clone.scrollHeight, clone.offsetHeight, 1);
   const maxBandHeight = isCapacitorNativeApp()
@@ -433,6 +438,7 @@ async function captureMountedCloneBands(
         scale,
         bandHeight,
         html2canvasModule,
+        pageMarginMm,
       );
       try {
         await onBand(band);
@@ -459,12 +465,16 @@ type PdfPackState = {
   jpegQuality: number;
   /** Y position (mm from page top) for the next draw. */
   cursorYMm: number;
+  pageMarginMm: number;
+  imageFormat: "JPEG" | "PNG";
 };
 
 async function createPdfPackState(
   orientation: "portrait" | "landscape",
   jpegQuality: number,
   documentTitle?: string,
+  pageMarginMm = DEFAULT_MARGIN_MM,
+  imageFormat: "JPEG" | "PNG" = "JPEG",
 ): Promise<PdfPackState> {
   const { default: jsPDF } = await import("jspdf");
   const pdf = new jsPDF({
@@ -477,8 +487,29 @@ async function createPdfPackState(
     pdf,
     orientation,
     jpegQuality,
-    cursorYMm: DEFAULT_MARGIN_MM,
+    cursorYMm: pageMarginMm,
+    pageMarginMm,
+    imageFormat,
   };
+}
+
+function collectHtmlFormSafeBreaks(root: HTMLElement) {
+  const rootTop = root.getBoundingClientRect().top;
+  const selectors = [
+    ".html-form-header",
+    ".html-form-section",
+    ".html-form-split",
+    ".html-form-field-row",
+    ".html-form-signature-cell",
+    ".html-form-table tr",
+    ".html-form-matrix tr",
+  ].join(",");
+  return Array.from(root.querySelectorAll<HTMLElement>(selectors))
+    .filter((node) => node.matches(".html-form-split") || !node.closest(".html-form-split"))
+    .map((node) => Math.round(node.getBoundingClientRect().bottom - rootTop))
+    .filter((position) => position > 0 && position < root.scrollHeight)
+    .sort((a, b) => a - b)
+    .filter((position, index, values) => index === 0 || position !== values[index - 1]);
 }
 
 async function captureElementIntoPdf(
@@ -493,7 +524,10 @@ async function captureElementIntoPdf(
 ): Promise<{ pdf: import("jspdf").jsPDF; packState: PdfPackState }> {
   const clone = element.cloneNode(true) as HTMLElement;
   const host = document.createElement("div");
-  const targetWidthPx = getTargetRenderWidthPx(orientation);
+  const isHtmlForm = element.classList.contains("html-form-document");
+  const pageMarginMm = isHtmlForm ? 0 : DEFAULT_MARGIN_MM;
+  const imageFormat = isHtmlForm ? "PNG" : "JPEG";
+  const targetWidthPx = getTargetRenderWidthPx(orientation, pageMarginMm);
 
   host.style.position = "fixed";
   // Off-screen + visible: some Android WebViews skip painting opacity:0 nodes,
@@ -525,6 +559,9 @@ async function captureElementIntoPdf(
 
   // Measure after mount so overflow scale uses real layout width.
   fitCloneToPageWidth(clone, targetWidthPx);
+  const safeBreaks = isHtmlForm && !isCapacitorNativeApp()
+    ? collectHtmlFormSafeBreaks(clone)
+    : undefined;
 
   const html2canvasPromise = import("html2canvas");
   let state: PdfPackState | null = packState ?? null;
@@ -535,7 +572,9 @@ async function captureElementIntoPdf(
       pdf: existingPdf,
       orientation,
       jpegQuality,
-      cursorYMm: DEFAULT_MARGIN_MM,
+      cursorYMm: pageMarginMm,
+      pageMarginMm,
+      imageFormat,
     };
   }
   let capturedBands = 0;
@@ -546,9 +585,11 @@ async function captureElementIntoPdf(
         orientation,
         jpegQuality,
         documentTitle,
+        pageMarginMm,
+        imageFormat,
       );
     }
-    await appendCanvasToPackState(state, band);
+    await appendCanvasToPackState(state, band, safeBreaks);
     capturedBands += 1;
   };
 
@@ -564,6 +605,8 @@ async function captureElementIntoPdf(
         scale,
         html2canvasModule,
         consumeBand,
+        undefined,
+        pageMarginMm,
       );
     } catch (firstError) {
       // Only retry when no pages were written — otherwise we'd duplicate bands.
@@ -585,6 +628,7 @@ async function captureElementIntoPdf(
         html2canvasModule,
         consumeBand,
         { maxBandHeightPx: Math.floor(NATIVE_PDF_MAX_BAND_HEIGHT_PX * 0.65) },
+        pageMarginMm,
       );
     }
   } finally {
@@ -696,11 +740,16 @@ const MIN_PACK_REMAINING_MM = 14;
 async function appendCanvasToPackState(
   state: PdfPackState,
   canvas: HTMLCanvasElement,
+  safeBreaksCssPx?: number[],
 ) {
   const page = getPageSizeMm(state.orientation);
-  const contentWidthMm = page.width - DEFAULT_MARGIN_MM * 2;
-  const contentBottomMm = page.height - DEFAULT_MARGIN_MM;
+  const marginMm = state.pageMarginMm;
+  const contentWidthMm = page.width - marginMm * 2;
+  const contentBottomMm = page.height - marginMm;
   const pxPerMm = canvas.width / contentWidthMm;
+  const safeBreaksPx = safeBreaksCssPx?.map((position) =>
+    Math.round((position / PX_PER_MM) * pxPerMm),
+  );
 
   let renderedHeightPx = 0;
 
@@ -709,13 +758,20 @@ async function appendCanvasToPackState(
 
     if (remainingMm < MIN_PACK_REMAINING_MM) {
       state.pdf.addPage("a4", state.orientation);
-      state.cursorYMm = DEFAULT_MARGIN_MM;
+      state.cursorYMm = marginMm;
       remainingMm = contentBottomMm - state.cursorYMm;
     }
 
     const remainingContentPx = canvas.height - renderedHeightPx;
     const maxSlicePx = Math.max(1, Math.floor(remainingMm * pxPerMm));
-    const sliceHeightPx = Math.min(maxSlicePx, remainingContentPx);
+    const maxEndPx = renderedHeightPx + Math.min(maxSlicePx, remainingContentPx);
+    const earliestSafeEndPx = renderedHeightPx + Math.max(8, Math.round(pxPerMm * 2));
+    const safeEndPx = safeBreaksPx
+      ?.filter((position) => position >= earliestSafeEndPx && position <= maxEndPx)
+      .at(-1);
+    const sliceHeightPx = safeEndPx
+      ? safeEndPx - renderedHeightPx
+      : Math.min(maxSlicePx, remainingContentPx);
 
     const sliceCanvas = document.createElement("canvas");
     sliceCanvas.width = canvas.width;
@@ -740,9 +796,11 @@ async function appendCanvasToPackState(
 
     const sliceHeightMm = sliceHeightPx / pxPerMm;
     state.pdf.addImage(
-      canvasToJpegDataUrl(sliceCanvas, state.jpegQuality),
-      "JPEG",
-      DEFAULT_MARGIN_MM,
+      state.imageFormat === "PNG"
+        ? sliceCanvas.toDataURL("image/png")
+        : canvasToJpegDataUrl(sliceCanvas, state.jpegQuality),
+      state.imageFormat,
+      marginMm,
       state.cursorYMm,
       contentWidthMm,
       sliceHeightMm,
@@ -759,7 +817,7 @@ async function appendCanvasToPackState(
       renderedHeightPx < canvas.height
     ) {
       state.pdf.addPage("a4", state.orientation);
-      state.cursorYMm = DEFAULT_MARGIN_MM;
+      state.cursorYMm = marginMm;
     }
   }
   releaseCanvas(canvas);

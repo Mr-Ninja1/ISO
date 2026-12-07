@@ -220,17 +220,23 @@ function escapeAttr(value: string) {
   return value.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
 }
 
-function pageContentWidthPx(orientation: NativePdfOrientation): number {
+function pageContentWidthPx(
+  orientation: NativePdfOrientation,
+  marginMm = 10,
+): number {
   const pageWidthMm = orientation === "landscape" ? 297 : 210;
-  const marginMm = 10;
   return Math.round(((pageWidthMm - marginMm * 2) * 96) / 25.4);
 }
 
-function buildPrintChromeCss(orientation: NativePdfOrientation) {
+function buildPrintChromeCss(
+  orientation: NativePdfOrientation,
+  htmlForm: boolean,
+) {
+  const pageMargin = htmlForm ? "0" : "10mm";
   return `
 @page {
   size: A4 ${orientation};
-  margin: 10mm;
+  margin: ${pageMargin};
 }
 html, body {
   margin: 0;
@@ -244,20 +250,20 @@ html, body {
 body {
   font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
 }
-.pdf-generation-mode,
-.pdf-generation-mode * {
+.pdf-generation-mode:not(.html-form-document),
+.pdf-generation-mode:not(.html-form-document) * {
   color: #000000 !important;
   background-color: #ffffff !important;
   background-image: none !important;
   border-color: #333333 !important;
 }
-.pdf-generation-mode .report-cell-signature {
+.pdf-generation-mode:not(.html-form-document) .report-cell-signature {
   background-color: #fafafa !important;
 }
-.pdf-generation-mode .report-footer {
+.pdf-generation-mode:not(.html-form-document) .report-footer {
   color: #666666 !important;
 }
-.pdf-generation-mode .report-evidence-pdf-note {
+.pdf-generation-mode:not(.html-form-document) .report-evidence-pdf-note {
   color: #444444 !important;
 }
 .native-pdf-root {
@@ -326,6 +332,50 @@ tr.print-page-break-avoid {
 .report-data-table tbody {
   display: table-row-group;
 }
+${htmlForm ? `
+.native-pdf-root.html-form-document {
+  display: block !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  color: #1e293b !important;
+  overflow: visible !important;
+}
+.native-pdf-root.html-form-document .html-form-page {
+  box-sizing: border-box;
+  width: 100% !important;
+  max-width: 100% !important;
+  margin: 0;
+  box-shadow: none;
+}
+.native-pdf-root.html-form-document .html-form-page + .html-form-page {
+  break-before: page;
+  page-break-before: always;
+}
+.native-pdf-root.html-form-document .html-form-section > h2 {
+  break-after: avoid;
+  page-break-after: avoid;
+}
+.native-pdf-root.html-form-document .html-form-split {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+.native-pdf-root.html-form-document .html-form-table tr,
+.native-pdf-root.html-form-document .html-form-matrix tr,
+.native-pdf-root.html-form-document .html-form-field-row,
+.native-pdf-root.html-form-document .html-form-signature-cell {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+.native-pdf-root.html-form-document .html-form-table thead,
+.native-pdf-root.html-form-document .html-form-matrix thead {
+  display: table-header-group;
+}
+.native-pdf-root.html-form-document,
+.native-pdf-root.html-form-document * {
+  -webkit-print-color-adjust: exact !important;
+  print-color-adjust: exact !important;
+}
+` : ""}
 `;
 }
 
@@ -352,11 +402,13 @@ async function serializeReportHtml(
     "native-pdf-root",
   );
   clone.removeAttribute("id");
+  const htmlForm = clone.classList.contains("html-form-document");
 
   prepareEvidenceMarkup(clone, includeEvidence);
   fitWideTablesForPrint(clone);
 
-  const contentWidthPx = pageContentWidthPx(options.orientation);
+  const pageMarginMm = htmlForm ? 0 : 10;
+  const contentWidthPx = pageContentWidthPx(options.orientation, pageMarginMm);
   const host = document.createElement("div");
   // Mount at real print width so packing measurements match the WebView layout.
   host.style.cssText = [
@@ -399,7 +451,7 @@ async function serializeReportHtml(
     });
     const title = escapeHtml(options.documentTitle?.trim() || "Form report");
     const appCss = collectDocumentCss();
-    const printCss = buildPrintChromeCss(options.orientation);
+    const printCss = buildPrintChromeCss(options.orientation, htmlForm);
 
     return `<!DOCTYPE html>
 <html lang="en" data-theme="hse-pro" style="color-scheme: light;">
@@ -411,7 +463,7 @@ async function serializeReportHtml(
 <style>${appCss}</style>
 <style>${printCss}</style>
 </head>
-<body class="pdf-generation-mode" style="background:#ffffff;color:#000000;">
+<body class="${htmlForm ? "pdf-export-body" : "pdf-generation-mode"}" style="background:#ffffff;color:#000000;">
 ${clone.outerHTML}
 ${evidenceHtml}
 </body>
