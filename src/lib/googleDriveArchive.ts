@@ -164,7 +164,7 @@ export async function uploadCompletedPdfToDrive(
   const start = Buffer.from(`--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${metadata}\r\n--${boundary}\r\nContent-Type: application/pdf\r\n\r\n`);
   const end = Buffer.from(`\r\n--${boundary}--`);
   const body = Buffer.concat([start, Buffer.from(pdfBytes), end]);
-  const response = await authorizedDriveFetch(refreshToken, `${DRIVE_API}/files?fields=id,name,size,mimeType`, {
+  const response = await authorizedDriveFetch(refreshToken, `${DRIVE_API}/files?uploadType=multipart&fields=id,name,size,mimeType`, {
     method: "POST",
     headers: { "Content-Type": `multipart/related; boundary=${boundary}` },
     body,

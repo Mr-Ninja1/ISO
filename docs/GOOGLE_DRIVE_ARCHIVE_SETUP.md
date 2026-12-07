@@ -1,6 +1,6 @@
-# Google Drive form archive setup
+# Google Drive PDF backup setup
 
-Google Drive is an optional, tenant-owned archive for old submitted forms. The active list keeps a compact database index; opening an archived report fetches the JSON record from Drive and verifies its SHA-256 checksum. Drafts are not archived.
+Google Drive is an optional, workspace-owned destination for submitted PDF files. New PDFs remain in temporary Supabase Storage for at least seven days, then the scheduled job backs them up weekly. After Drive confirms the PDF, the temporary copy is deleted; ISO Pro retains only the submission index and Drive file ID. The file is a normal PDF in the connected Drive and can be opened or downloaded without ISO Pro. The manual backup action can upload queued PDFs immediately. Legacy JSON archives remain readable, but the current backup flow does not create new payload archives.
 
 ## Google OAuth configuration
 
@@ -23,8 +23,8 @@ NEXT_PUBLIC_APP_URL=https://<app-host>
 
 Generate the encryption key with Node: `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`. Keep all secrets server-side. The app requests `drive.file` plus basic email identity; each tenant's Google refresh token is encrypted with AES-256-GCM before it is stored.
 
-Apply `supabase/migrations/20261110090000_google_drive_audit_archive.sql` before enabling the feature. A tenant admin connects Drive under **Brand Settings → Data archive** and chooses an age from 30 to 3650 days (default 365). The admin can also run **Archive eligible forms now**. Automatic archival runs from the existing `/api/cron/storage-maintenance` endpoint, so configure the existing daily scheduler with `Authorization: Bearer <CRON_SECRET>`.
+Apply `supabase/migrations/20261110090000_google_drive_audit_archive.sql` before enabling the feature. A workspace admin connects Drive under **Settings → Data archive**. The admin can run **Back up queued PDFs now** to bypass the seven-day waiting period. The existing `/api/cron/storage-maintenance` endpoint uses `Authorization: Bearer <CRON_SECRET>`; it checks daily and runs a PDF backup no more than once per week.
 
-Each scheduled run processes at most ten eligible forms per tenant. Upload and checksum metadata are verified and the small database manifest is written before the source `audit_logs` row is deleted. Failures leave the source form in place and appear in Settings and the cron response. Reconnecting is required to open Drive archives after disconnecting. Do not delete the configured OAuth client or encryption key while archive connections are active.
+Each backup run processes up to 25 queued PDFs per tenant. The Drive file size and MIME type are verified before the database index is updated and the temporary Supabase Storage object is removed. Failed uploads stay queued in Supabase and are retried. Reconnecting is required for ISO Pro to open Drive-hosted PDFs after disconnecting. Do not delete the configured OAuth client or encryption key while Drive connections are active.
 
-This first version archives the submitted form JSON. Photo evidence that is already stored as a Supabase Storage object remains there; evidence referenced by URL is not copied into Drive. The system does not archive templates, drafts, or generated PDFs.
+The current flow backs up only generated submitted PDFs. It does not archive form payloads, templates, or drafts. Photo evidence already stored as a Supabase Storage object remains there.

@@ -8,6 +8,7 @@ import { HtmlFormView, type HtmlTableValues } from "@/components/forms/HtmlFormV
 import { apiUrl } from "@/lib/client/apiBase";
 import { buildWorkspaceReturnHref } from "@/lib/client/workspaceNavigation";
 import { requestWorkspaceRevalidate } from "@/lib/client/requestWorkspaceRevalidate";
+import { patchWorkspaceTemplateCaches } from "@/lib/client/workspaceCache";
 import { writeAuditTemplateCache, writeAuditTemplateCacheDurable, type AuditTemplatePayload } from "@/lib/client/auditTemplateCache";
 import type { FormSchemaV1 } from "@/types/forms";
 import { MY_FORMS_CATEGORY_FILTER } from "@/lib/workspacePayload";
@@ -33,7 +34,11 @@ function workspaceHref(tenantSlug: string, categoryId: string | null) {
   return buildWorkspaceReturnHref(tenantSlug, { categoryId: categoryId || MY_FORMS_CATEGORY_FILTER, refresh: true });
 }
 
-async function cacheSavedTemplate(tenantSlug: string, result: Record<string, unknown>) {
+async function cacheSavedTemplate(
+  tenantSlug: string,
+  userId: string | null,
+  result: Record<string, unknown>
+) {
   const templateId = typeof result.templateId === "string" ? result.templateId : "";
   const title = typeof result.title === "string" ? result.title : "";
   const schema = result.schema;
@@ -56,6 +61,15 @@ async function cacheSavedTemplate(tenantSlug: string, result: Record<string, unk
       updatedAt,
     },
   };
+  // Make the new form visible in the workspace immediately, including on the
+  // native app where the prepared offline snapshot can otherwise mask a fresh
+  // server response. The explicit revalidation below still reconciles the cache.
+  patchWorkspaceTemplateCaches(userId, tenantSlug, {
+    id: templateId,
+    title,
+    updatedAt,
+    categoryId: typeof result.categoryId === "string" ? result.categoryId : null,
+  });
   // Populate the synchronous cache before navigation, then confirm the durable
   // IndexedDB copy so this newly-created form is also ready for offline use.
   writeAuditTemplateCache(tenantSlug, templateId, payload);
@@ -76,9 +90,22 @@ export function DocumentImportClient({ tenantSlug }: { tenantSlug: string }) {
   const [categoryId, setCategoryId] = useState(initialCategoryId);
   const [categories, setCategories] = useState<Array<{ id: string; name: string }>>([]);
   const [busy, setBusy] = useState(false);
+  const [building, setBuilding] = useState(false);
+  const [buildProgress, setBuildProgress] = useState(5);
+  const [buildProgressStep, setBuildProgressStep] = useState(0);
   const [error, setError] = useState("");
   const [stage, setStage] = useState<"upload" | "review">("upload");
   const previewTables = useMemo(() => buildPreviewTables(template), [template]);
+  const buildProgressSteps = ["Reading your document", "Arranging sections and fields", "Checking labels and layout"];
+
+  useEffect(() => {
+    if (!building) return;
+    const timer = window.setInterval(() => {
+      setBuildProgress((value) => Math.min(92, value + Math.max(1, (92 - value) * 0.075)));
+      setBuildProgressStep((value) => Math.min(buildProgressSteps.length - 1, value + 1));
+    }, 1800);
+    return () => window.clearInterval(timer);
+  }, [building, buildProgressSteps.length]);
 
   useEffect(() => {
     setCategoryId(initialCategoryId);
@@ -114,6 +141,9 @@ export function DocumentImportClient({ tenantSlug }: { tenantSlug: string }) {
       return;
     }
     setBusy(true);
+    setBuilding(true);
+    setBuildProgress(5);
+    setBuildProgressStep(0);
     setError("");
     try {
       const body = new FormData();
@@ -127,7 +157,7 @@ export function DocumentImportClient({ tenantSlug }: { tenantSlug: string }) {
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || `Could not build the form (${response.status}).`);
       if (result.reused) {
-        await cacheSavedTemplate(activeTenantSlug, result);
+        await cacheSavedTemplate(activeTenantSlug, session?.user?.id || null, result);
         requestWorkspaceRevalidate(activeTenantSlug);
         router.push(workspaceHref(activeTenantSlug, typeof result.categoryId === "string" ? result.categoryId : null));
         return;
@@ -139,6 +169,8 @@ export function DocumentImportClient({ tenantSlug }: { tenantSlug: string }) {
       setError(reason instanceof Error ? reason.message : "Could not build the form.");
     } finally {
       setBusy(false);
+      setBuilding(false);
+      setBuildProgress(0);
     }
   }
 
@@ -160,7 +192,7 @@ export function DocumentImportClient({ tenantSlug }: { tenantSlug: string }) {
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || `Could not save the form (${response.status}).`);
-      await cacheSavedTemplate(activeTenantSlug, result);
+      await cacheSavedTemplate(activeTenantSlug, session?.user?.id || null, result);
       requestWorkspaceRevalidate(activeTenantSlug);
       router.push(workspaceHref(activeTenantSlug, typeof result.categoryId === "string" ? result.categoryId : categoryId || null));
     } catch (reason) {
@@ -200,6 +232,11 @@ export function DocumentImportClient({ tenantSlug }: { tenantSlug: string }) {
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}{busy ? "Building form…" : "Build form"}
             </button>
           </div>
+          {building && <div role="status" aria-live="polite" className="overflow-hidden rounded-xl border border-foreground/10 bg-foreground/[0.025] p-4">
+            <div className="flex items-center justify-between gap-3 text-sm"><span className="font-medium">{buildProgressSteps[buildProgressStep]}…</span><span className="text-xs tabular-nums text-foreground/50">{Math.round(buildProgress)}%</span></div>
+            <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-foreground/10"><div className="h-full rounded-full bg-[var(--hse-teal)] transition-[width] duration-700 ease-out" style={{ width: `${buildProgress}%` }}><div className="h-full w-1/3 animate-pulse rounded-full bg-white/50" /></div></div>
+            <div className="mt-3 grid grid-cols-3 gap-2 text-[11px] text-foreground/50">{buildProgressSteps.map((step, index) => <span key={step} className={index <= buildProgressStep ? "text-[var(--hse-teal)]" : ""}>{step}</span>)}</div>
+          </div>}
         </section>
       ) : template?.htmlForm ? (
         <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">

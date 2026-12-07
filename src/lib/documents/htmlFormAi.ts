@@ -313,7 +313,7 @@ export async function generateHtmlFormFromDocument(file: File): Promise<{ htmlFo
   const raw = await geminiGenerateContent({
     systemInstruction: REBUILD_PROMPT,
     parts: [
-      { text: "Rebuild this document's visual structure as an editable form layout. Keep all printed labels static unless the source clearly shows an input." },
+      { text: "Rebuild this document's visual structure as an editable form layout. Keep all printed labels static unless the source clearly shows an input. Before returning, inspect the source a second time from top to bottom. Give special attention to the top quarter: transcribe the printed title, organization, subtitle, document number, revision, issue date, introductory text, and any top-row field labels exactly into printedText, metadata, or the first body section where they belong. Compare that top area against the finished schema and repair any omissions before returning." },
       { inline_data: { mime_type: encoded.mimeType, data: encoded.data } },
     ],
     json: true,
@@ -324,6 +324,9 @@ export async function generateHtmlFormFromDocument(file: File): Promise<{ htmlFo
   const fallbackTitle = (file.name || "Imported form").replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim() || "Imported form";
   const rawCandidate = parsed?.htmlForm ?? parsed;
   const normalized = normalizeGeneratedLayout(rawCandidate, fallbackTitle, parsed.printedText, sourceOrientation);
+  if (!Array.isArray(parsed.printedText) || parsed.printedText.length === 0) {
+    normalized.notes.push("The printed-text inventory was missing; inspect the source again and preserve every visible label, especially in the top quarter.");
+  }
   const candidate = normalized.candidate;
   let firstForm: HtmlFormDocument | null = null;
   let validationIssues: string[] = [];
@@ -341,7 +344,7 @@ export async function generateHtmlFormFromDocument(file: File): Promise<{ htmlFo
     const repairedRaw = await geminiGenerateContent({
       systemInstruction: REPAIR_PROMPT,
       parts: [
-        { text: `Original generated schema:\n${JSON.stringify(rawCandidate)}\n\nNormalized schema if useful:\n${JSON.stringify(candidate)}\n\nSchema validation issues:\n${validationIssues.map((issue) => `- ${issue}`).join("\n") || "- None"}\n\nStructural normalization notes:\n${normalized.notes.map((note) => `- ${note}`).join("\n") || "- None"}\n\nPrinted lines missing from the schema:\n${missing.map((line) => `- ${line}`).join("\n") || "- None detected"}` },
+        { text: `Original generated schema:\n${JSON.stringify(rawCandidate)}\n\nNormalized schema if useful:\n${JSON.stringify(candidate)}\n\nSchema validation issues:\n${validationIssues.map((issue) => `- ${issue}`).join("\n") || "- None"}\n\nStructural normalization notes:\n${normalized.notes.map((note) => `- ${note}`).join("\n") || "- None"}\n\nPrinted lines missing from the schema:\n${missing.map((line) => `- ${line}`).join("\n") || "- None detected"}\n\nCompare the source's top quarter line by line against the generated header and first body section. Restore omitted organization/title/subtitle/document metadata, introduction text, and top-row labels in their original positions. Do not invent content and do not use the uploaded filename as the form title.` },
         { inline_data: { mime_type: encoded.mimeType, data: encoded.data } },
       ],
       json: true,

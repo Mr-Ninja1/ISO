@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { Download, Loader2, Send } from "lucide-react";
+import { Download, Loader2, RotateCcw, Send } from "lucide-react";
 import { NotificationModal } from "@/components/NotificationModal";
 import { dbClearDraft, dbGetDocumentAsset, dbGetDraft, dbPutDocumentAsset, dbPutDraft } from "@/lib/client/formsDb";
 import { apiUrl } from "@/lib/client/apiBase";
@@ -59,7 +59,9 @@ function OverlayDocumentRenderer({ tenantSlug, templateId, initialAuditId, acces
   const [completedPdf, setCompletedPdf] = useState<Blob | null>(null);
   const [pageIndex, setPageIndex] = useState(0);
   const submitGuardRef = useRef(false);
+  const suppressNextDraftSaveRef = useRef(false);
   const [successMessage, setSuccessMessage] = useState("");
+  const [confirmClear, setConfirmClear] = useState(false);
 
   const currentPage = schema.pages[pageIndex] || schema.pages[0];
   const fields = useMemo(() => schema.fields.filter((field) => field.page === currentPage?.page), [schema.fields, currentPage]);
@@ -140,6 +142,10 @@ function OverlayDocumentRenderer({ tenantSlug, templateId, initialAuditId, acces
 
   useEffect(() => {
     if (!hydrated) return;
+    if (suppressNextDraftSaveRef.current) {
+      suppressNextDraftSaveRef.current = false;
+      return;
+    }
     const timeout = window.setTimeout(() => {
       void dbPutDraft({
         tenantSlug,
@@ -166,6 +172,19 @@ function OverlayDocumentRenderer({ tenantSlug, templateId, initialAuditId, acces
     setStatus("");
     setCompletedPdf(null);
   }, []);
+
+  async function clearForm() {
+    suppressNextDraftSaveRef.current = true;
+    setValues({});
+    setTableValues(initialTableValues(schema));
+    setCompletedPdf(null);
+    setWarnings([]);
+    setError("");
+    setSuccessMessage("");
+    setStatus("Form cleared. You can start a fresh entry.");
+    setConfirmClear(false);
+    await dbClearDraft(tenantSlug, templateId, initialAuditId).catch(() => {});
+  }
 
   async function createPdf() {
     if (submitGuardRef.current) return;
@@ -226,10 +245,13 @@ function OverlayDocumentRenderer({ tenantSlug, templateId, initialAuditId, acces
           pageIndex={pageIndex}
           pageCount={schema.pages.length}
           onPageChange={setPageIndex}
-          toolbarAction={<button type="button" disabled={loading || submitting || !pdfBytes} onClick={() => void createPdf()} className="inline-flex h-8 items-center gap-1.5 rounded bg-foreground px-3 text-xs font-semibold text-background shadow-sm disabled:opacity-50">
-            {submitting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
-            {submitting ? "Submitting…" : "Submit form"}
-          </button>}
+          toolbarAction={<div className="flex items-center gap-2">
+            <button type="button" disabled={loading || submitting || !hydrated} onClick={() => setConfirmClear(true)} className="inline-flex h-8 items-center gap-1 rounded border border-foreground/20 px-2 text-xs font-medium disabled:opacity-50"><RotateCcw className="h-3.5 w-3.5" />Clear</button>
+            <button type="button" disabled={loading || submitting || !pdfBytes} onClick={() => void createPdf()} className="inline-flex h-8 items-center gap-1.5 rounded bg-foreground px-3 text-xs font-semibold text-background shadow-sm disabled:opacity-50">
+              {submitting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
+              {submitting ? "Submitting…" : "Submit form"}
+            </button>
+          </div>}
         />
       ) : null}
       {status && <p aria-live="polite" className="text-xs text-foreground/60">{status}</p>}
@@ -238,6 +260,7 @@ function OverlayDocumentRenderer({ tenantSlug, templateId, initialAuditId, acces
       {warnings.length > 0 && <div className="rounded-lg border border-amber-400/60 bg-amber-50 p-3 text-sm text-amber-900"><p className="font-medium">Some text did not fit its printed space:</p><ul className="list-disc pl-5">{warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul></div>}
       {error && <div role="alert" className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</div>}
       {completedPdf && <button type="button" onClick={() => void downloadSubmittedPdf(completedPdf, `${schema.title.replace(/[^a-z0-9-_ ]/gi, "").trim() || "completed-form"}.pdf`)} className="inline-flex h-10 items-center justify-center gap-2 self-start rounded-md border border-foreground/20 px-4 text-sm"><Download className="h-4 w-4" />Download PDF again</button>}
+      <NotificationModal open={confirmClear} title="Clear this form?" message="This clears the answers entered on this device. Submitted PDFs are not affected." tone="warning" actionLabel="Clear form" cancelLabel="Keep answers" actionTone="danger" onClose={() => setConfirmClear(false)} onCancel={() => setConfirmClear(false)} onAction={() => void clearForm()} />
       <NotificationModal open={Boolean(successMessage)} title="Form submitted" message={successMessage} tone="success" actionLabel="Done" onClose={() => setSuccessMessage("")} />
     </div>
   );

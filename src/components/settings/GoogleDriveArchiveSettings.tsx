@@ -2,16 +2,16 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Loader2, RefreshCw } from "lucide-react";
+import { GoogleDriveMark } from "@/components/GoogleDriveMark";
 import { useAuth } from "@/components/AuthProvider";
 import { apiUrl } from "@/lib/client/apiBase";
 import { isCapacitorNativeApp } from "@/lib/capacitor/runtime";
 
-type DriveStatus = { connected: boolean; canManage: boolean; email: string | null; lastArchivedAt: string | null; lastError: string | null; archiveAfterDays: number; archivedCount: number };
+type DriveStatus = { connected: boolean; canManage: boolean; email: string | null; lastArchivedAt: string | null; lastError: string | null; archivedCount: number };
 
 export function GoogleDriveArchiveSettings({ tenantSlug }: { tenantSlug: string }) {
   const { session } = useAuth();
   const [status, setStatus] = useState<DriveStatus | null>(null);
-  const [days, setDays] = useState("365");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const token = session?.access_token || "";
@@ -22,7 +22,6 @@ export function GoogleDriveArchiveSettings({ tenantSlug }: { tenantSlug: string 
     const json = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(json.error || "Could not load archive settings");
     setStatus(json as DriveStatus);
-    setDays(String(json.archiveAfterDays || 365));
   }, [token, tenantSlug]);
 
   useEffect(() => { void load().catch((error: unknown) => setMessage(error instanceof Error ? error.message : "Could not load archive settings")); }, [load]);
@@ -76,13 +75,6 @@ export function GoogleDriveArchiveSettings({ tenantSlug }: { tenantSlug: string 
     } catch (error) { setMessage(error instanceof Error ? error.message : "Could not connect Google Drive"); setBusy(false); }
   }
 
-  async function saveAge() {
-    setBusy(true); setMessage("");
-    try { await request(`/api/archive/google/status?tenantSlug=${encodeURIComponent(tenantSlug)}`, { method: "PATCH", body: JSON.stringify({ archiveAfterDays: Number(days) }) }); setMessage("Archive age saved."); await load(); }
-    catch (error) { setMessage(error instanceof Error ? error.message : "Could not save archive age"); }
-    finally { setBusy(false); }
-  }
-
   async function disconnect() {
     setBusy(true); setMessage("");
     try { await request(`/api/archive/google/status?tenantSlug=${encodeURIComponent(tenantSlug)}`, { method: "DELETE" }); setMessage("Google Drive disconnected. Existing archives remain in Drive and can no longer be loaded in this app until reconnected."); await load(); }
@@ -102,7 +94,7 @@ export function GoogleDriveArchiveSettings({ tenantSlug }: { tenantSlug: string 
         uploadedPdfs ? `${uploadedPdfs} submitted PDF${uploadedPdfs === 1 ? "" : "s"}` : "",
       ].filter(Boolean);
       setMessage([
-        outcomes.length ? `Archived ${outcomes.join(" and ")} to Google Drive.` : "No submitted forms were waiting to be archived.",
+        outcomes.length ? `Backed up ${outcomes.join(" and ")} to Google Drive.` : "No submitted PDFs were waiting for backup.",
         failedPdfs ? `${failedPdfs} PDF${failedPdfs === 1 ? " was" : "s were"} not uploaded and will retry. ${Array.isArray(result.pdfErrors) ? result.pdfErrors[0] || "" : ""}` : "",
       ].filter(Boolean).join(" "));
       await load();
@@ -115,8 +107,8 @@ export function GoogleDriveArchiveSettings({ tenantSlug }: { tenantSlug: string 
     <section className="rounded-xl border border-foreground/15 bg-background p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h3 className="text-sm font-semibold">Google Drive form archive</h3>
-          <p className="mt-1 max-w-2xl text-xs text-foreground/65">Older submitted forms move to the connected Drive account. They stay in Saved forms and load from Drive when opened. Drafts are never archived. Photo evidence already stored in Supabase Storage is retained separately.</p>
+          <div className="flex items-center gap-2"><GoogleDriveMark className="h-6 w-6" /><h3 className="text-sm font-semibold">Google Drive PDF backup</h3></div>
+          <p className="mt-1 max-w-2xl text-xs text-foreground/65">Submitted PDFs remain in ISO Pro for at least one week, then are backed up to the connected workspace Drive during the weekly run. After Drive confirms the upload, the temporary server copy is removed. You can open or download each PDF directly from Drive.</p>
         </div>
         <button type="button" onClick={() => void load()} className="inline-flex h-8 items-center gap-1 rounded-md border border-foreground/15 px-2 text-xs"><RefreshCw className="h-3 w-3" />Refresh</button>
       </div>
@@ -124,22 +116,18 @@ export function GoogleDriveArchiveSettings({ tenantSlug }: { tenantSlug: string 
         <>
           <div className="mt-4 flex flex-wrap items-center gap-3 text-xs">
             <span className={status.connected ? "text-emerald-700" : "text-amber-700"}>{status.connected ? `Connected${status.email ? ` as ${status.email}` : ""}` : "Not connected"}</span>
-            <span className="text-foreground/55">{status.archivedCount} archived forms</span>
-            {status.lastArchivedAt ? <span className="text-foreground/55">Last archive run {new Date(status.lastArchivedAt).toLocaleString()}</span> : null}
+            <span className="text-foreground/55">{status.archivedCount} PDFs backed up</span>
+            {status.lastArchivedAt ? <span className="text-foreground/55">Last backup {new Date(status.lastArchivedAt).toLocaleString()}</span> : null}
           </div>
           <div className="mt-4 flex flex-wrap items-end gap-3">
-            <label className="grid gap-1 text-xs">Archive submitted forms after
-              <div className="flex items-center gap-2"><input type="number" min={30} max={3650} value={days} onChange={(event) => setDays(event.target.value)} className="h-9 w-28 rounded-md border border-foreground/20 bg-background px-2" /><span>days</span></div>
-            </label>
-            <button type="button" disabled={busy || !status.canManage} onClick={() => void saveAge()} className="h-9 rounded-md border border-foreground/20 px-3 text-xs font-medium disabled:opacity-50">Save age</button>
             {status.connected ? <button type="button" disabled={busy || !status.canManage} onClick={() => void disconnect()} className="h-9 rounded-md border border-foreground/20 px-3 text-xs font-medium disabled:opacity-50">Disconnect Drive</button> : <button type="button" disabled={busy || !status.canManage} onClick={() => void connect()} className="h-9 rounded-md bg-[var(--hse-teal)] px-3 text-xs font-semibold text-white disabled:opacity-50">Connect Google Drive</button>}
-            {status.connected ? <button type="button" disabled={busy || !status.canManage} onClick={() => void archiveNow()} className="h-9 rounded-md border border-foreground/20 px-3 text-xs font-medium disabled:opacity-50">Archive submitted forms now</button> : null}
+            {status.connected ? <button type="button" disabled={busy || !status.canManage} onClick={() => void archiveNow()} className="h-9 rounded-md border border-foreground/20 px-3 text-xs font-medium disabled:opacity-50">Back up queued PDFs now</button> : null}
           </div>
-          {status.lastError ? <p className="mt-3 rounded-md bg-amber-50 p-2 text-xs text-amber-900">Last archive error: {status.lastError}. Source forms remain safe in the database.</p> : null}
+          {status.lastError ? <p className="mt-3 rounded-md bg-amber-50 p-2 text-xs text-amber-900">Last backup error: {status.lastError}. PDFs stay queued in ISO Pro until Drive confirms the upload.</p> : null}
         </>
       )}
       {message ? <p className="mt-3 text-xs text-foreground/70">{message}</p> : null}
-      <p className="mt-3 text-[11px] text-foreground/50">A scheduled call to <code>/api/cron/storage-maintenance</code> is required for automatic archiving. Google OAuth credentials and the token encryption key must be configured on the server.</p>
+      <p className="mt-3 text-[11px] text-foreground/50">New submissions upload to Drive immediately when connected. Queued PDFs retry during scheduled maintenance. Google OAuth credentials and the token encryption key must be configured on the server.</p>
     </section>
   );
 }

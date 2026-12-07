@@ -2,7 +2,15 @@ import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { uploadCompletedPdfToDrive } from "@/lib/googleDriveArchive";
 
-export async function archiveQueuedDocumentPdfs(supabase: SupabaseClient, tenantId: string, refreshToken: string, submissionId?: string) {
+export const DOCUMENT_PDF_BACKUP_GRACE_DAYS = 7;
+
+export async function archiveQueuedDocumentPdfs(
+  supabase: SupabaseClient,
+  tenantId: string,
+  refreshToken: string,
+  submissionId?: string,
+  options: { includeRecent?: boolean } = {},
+) {
   const { data: uploadedRows } = await supabase.from("document_submission_archives")
     .select("id,storage_key")
     .eq("tenant_id", tenantId)
@@ -23,6 +31,10 @@ export async function archiveQueuedDocumentPdfs(supabase: SupabaseClient, tenant
     .eq("status", "queued")
     .order("created_at", { ascending: true })
     .limit(25);
+  if (!options.includeRecent) {
+    const eligibleBefore = new Date(Date.now() - DOCUMENT_PDF_BACKUP_GRACE_DAYS * 24 * 60 * 60 * 1000).toISOString();
+    query = query.lt("created_at", eligibleBefore);
+  }
   if (submissionId) query = query.eq("id", submissionId);
   const { data: rows, error } = await query;
   if (error) throw new Error(error.message);

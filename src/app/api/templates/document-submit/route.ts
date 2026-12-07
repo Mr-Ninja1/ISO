@@ -3,8 +3,6 @@ import { NextResponse } from "next/server";
 import { authorizeDocumentRequest } from "@/lib/documents/documentRequestAuth";
 import { isDocumentTemplate } from "@/types/documentForms";
 import { createServiceRoleSupabase } from "@/lib/supabase/serviceRole";
-import { decryptArchiveCredential } from "@/lib/googleDriveArchive";
-import { archiveQueuedDocumentPdfs } from "@/lib/runDocumentPdfQueue";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -72,22 +70,13 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Could not queue the completed PDF." }, { status: 500 });
     }
 
-    const { data: integration } = await service.from("tenant_google_drive_archives")
-      .select("refresh_token_encrypted").eq("tenant_id", auth.tenant.id).maybeSingle();
-    if (integration?.refresh_token_encrypted) {
-      const refreshToken = decryptArchiveCredential(integration.refresh_token_encrypted as string);
-      try {
-        const delivery = await archiveQueuedDocumentPdfs(service, auth.tenant.id as string, refreshToken, submissionId);
-        const { data: currentSubmission } = await service.from("document_submission_archives")
-          .select("status").eq("id", submissionId).eq("tenant_id", auth.tenant.id).maybeSingle();
-        const status = currentSubmission?.status === "uploaded" ? "uploaded" : "queued";
-        return NextResponse.json({ ok: true, status, submissionId, filename, ...delivery }, { status: status === "uploaded" ? 200 : 202 });
-      } catch (error: unknown) {
-        const message = error instanceof Error ? error.message : "Drive upload will retry later.";
-        return NextResponse.json({ ok: true, status: "queued", submissionId, filename, message }, { status: 202 });
-      }
-    }
-    return NextResponse.json({ ok: true, status: "queued", submissionId, filename, message: "Waiting for Google Drive connection." }, { status: 202 });
+    return NextResponse.json({
+      ok: true,
+      status: "queued",
+      submissionId,
+      filename,
+      message: "PDF saved. Google Drive backup runs after the one-week storage period.",
+    }, { status: 202 });
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : "Could not submit the completed PDF.";
     console.error("/api/templates/document-submit POST failed", { message });

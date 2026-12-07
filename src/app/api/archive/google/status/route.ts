@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import { getBearerToken, getRouteUser } from "@/lib/supabase/routeAuth";
 import { hasPermission } from "@/lib/roleGate";
 import { createServiceRoleSupabase } from "@/lib/supabase/serviceRole";
-import { archiveTenantSubmissions } from "@/lib/runGoogleDriveArchival";
 import { decryptArchiveCredential } from "@/lib/googleDriveArchive";
 import { archiveQueuedDocumentPdfs } from "@/lib/runDocumentPdfQueue";
 
@@ -19,30 +18,17 @@ async function context(req: Request) {
   if (!member) return { response: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
   const svc = createServiceRoleSupabase();
   if (!svc) return { response: NextResponse.json({ error: "Server storage is not configured" }, { status: 500 }) };
-  return { user, tenantId: tenant.id as string, role: member.role, userClient: supabase, svc };
+  return { user, tenantId: tenant.id as string, role: member.role, svc };
 }
 
 export async function GET(req: Request) {
   const ctx = await context(req);
   if ("response" in ctx) return ctx.response;
-  const [{ data: integration }, { data: plan }, { count }] = await Promise.all([
+  const [{ data: integration }, { count }] = await Promise.all([
     ctx.svc.from("tenant_google_drive_archives").select("google_email,connected_at,last_archived_at,last_error").eq("tenant_id", ctx.tenantId).maybeSingle(),
-    ctx.userClient.from("tenant_storage_plans").select("audit_archive_after_days").eq("tenant_id", ctx.tenantId).maybeSingle(),
-    ctx.svc.from("audit_archives").select("id", { count: "exact", head: true }).eq("tenant_id", ctx.tenantId),
+    ctx.svc.from("document_submission_archives").select("id", { count: "exact", head: true }).eq("tenant_id", ctx.tenantId).eq("status", "uploaded"),
   ]);
-  return NextResponse.json({ connected: Boolean(integration), canManage: hasPermission(ctx.role, "brand.manage"), email: integration?.google_email || null, connectedAt: integration?.connected_at || null, lastArchivedAt: integration?.last_archived_at || null, lastError: integration?.last_error || null, archiveAfterDays: Number(plan?.audit_archive_after_days || 365), archivedCount: count || 0 });
-}
-
-export async function PATCH(req: Request) {
-  const ctx = await context(req);
-  if ("response" in ctx) return ctx.response;
-  if (!hasPermission(ctx.role, "brand.manage")) return NextResponse.json({ error: "Brand admin permission required" }, { status: 403 });
-  const body = await req.json().catch(() => null) as { archiveAfterDays?: unknown } | null;
-  const days = Number(body?.archiveAfterDays);
-  if (!Number.isInteger(days) || days < 30 || days > 3650) return NextResponse.json({ error: "Archive age must be between 30 and 3650 days" }, { status: 400 });
-  const { error } = await ctx.userClient.from("tenant_storage_plans").update({ audit_archive_after_days: days }).eq("tenant_id", ctx.tenantId);
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  return NextResponse.json({ ok: true, archiveAfterDays: days });
+  return NextResponse.json({ connected: Boolean(integration), canManage: hasPermission(ctx.role, "brand.manage"), email: integration?.google_email || null, connectedAt: integration?.connected_at || null, lastArchivedAt: integration?.last_archived_at || null, lastError: integration?.last_error || null, archivedCount: count || 0 });
 }
 
 export async function POST(req: Request) {
@@ -53,12 +39,14 @@ export async function POST(req: Request) {
     .select("refresh_token_encrypted").eq("tenant_id", ctx.tenantId).maybeSingle();
   if (integrationError) return NextResponse.json({ error: integrationError.message }, { status: 500 });
   if (!integration?.refresh_token_encrypted) return NextResponse.json({ error: "Connect Google Drive before archiving submitted forms." }, { status: 409 });
-  const { data: plan } = await ctx.svc.from("tenant_storage_plans").select("audit_archive_after_days").eq("tenant_id", ctx.tenantId).maybeSingle();
   try {
-    const [legacyResult, pdfResult] = await Promise.all([
-      archiveTenantSubmissions(ctx.svc, ctx.tenantId, Number(plan?.audit_archive_after_days || 365)),
-      archiveQueuedDocumentPdfs(ctx.svc, ctx.tenantId, decryptArchiveCredential(integration.refresh_token_encrypted as string)),
-    ]);
+    const pdfResult = await archiveQueuedDocumentPdfs(
+      ctx.svc,
+      ctx.tenantId,
+      decryptArchiveCredential(integration.refresh_token_encrypted as string),
+      undefined,
+      { includeRecent: true },
+    );
     const lastError = pdfResult.failed
       ? `${pdfResult.failed} submitted PDF upload(s) failed: ${pdfResult.errors[0] || "They remain queued for retry."}`
       : null;
@@ -68,7 +56,6 @@ export async function POST(req: Request) {
     }).eq("tenant_id", ctx.tenantId);
     return NextResponse.json({
       ok: true,
-      ...legacyResult,
       uploadedPdfs: pdfResult.uploaded,
       failedPdfs: pdfResult.failed,
       queuedPdfs: pdfResult.queued,

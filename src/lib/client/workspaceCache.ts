@@ -207,40 +207,63 @@ export function patchWorkspaceTemplateCaches(
       isAdmin: false,
     };
     writeWorkspaceCache(userId, tenantSlug, null, seed);
-    return;
+  } else {
+    for (const { key, categoryId } of keys) {
+      const envelope = readEnvelope(key);
+      if (!envelope?.data) continue;
+
+      const current = Array.isArray(envelope.data.templates) ? envelope.data.templates : [];
+      const withoutOld = current.filter(
+        (t) => t.id !== nextTemplate.id && (!replaceId || t.id !== replaceId)
+      );
+
+      const slotMatches =
+        categoryId == null ||
+        categoryId === MY_FORMS_CATEGORY_FILTER ||
+        categoryId === nextTemplate.categoryId ||
+        nextTemplate.categoryId == null;
+
+      const nextTemplates = slotMatches
+        ? [nextTemplate, ...withoutOld].sort(
+            (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
+          )
+        : withoutOld;
+
+      writeWorkspaceCache(
+        userId,
+        tenantSlug,
+        categoryId,
+        {
+          ...envelope.data,
+          templates: nextTemplates,
+        },
+        { silent: true }
+      );
+    }
   }
 
-  for (const { key, categoryId } of keys) {
-    const envelope = readEnvelope(key);
-    if (!envelope?.data) continue;
-
-    const current = Array.isArray(envelope.data.templates) ? envelope.data.templates : [];
-    const withoutOld = current.filter(
-      (t) => t.id !== nextTemplate.id && (!replaceId || t.id !== replaceId)
-    );
-
-    const slotMatches =
-      categoryId == null ||
-      categoryId === MY_FORMS_CATEGORY_FILTER ||
-      categoryId === nextTemplate.categoryId ||
-      nextTemplate.categoryId == null;
-
-    const nextTemplates = slotMatches
-      ? [nextTemplate, ...withoutOld].sort(
-          (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
-        )
-      : withoutOld;
-
-    writeWorkspaceCache(
-      userId,
-      tenantSlug,
-      categoryId,
-      {
-        ...envelope.data,
-        templates: nextTemplates,
-      },
-      { silent: true }
-    );
+  // The create flow returns to My forms or the new template's folder. Those
+  // category caches may not exist yet on a device that has only warmed All.
+  // Derive them from the tenant snapshot so that the new item paints immediately.
+  const allCache = readWorkspaceCache(userId, tenantSlug, null);
+  if (allCache) {
+    const missingMyForms = !readWorkspaceCache(userId, tenantSlug, MY_FORMS_CATEGORY_FILTER);
+    if (missingMyForms) {
+      const templates = allCache.templates.filter((template) => !template.categoryId);
+      writeWorkspaceCache(userId, tenantSlug, MY_FORMS_CATEGORY_FILTER, {
+        ...allCache,
+        selectedCategoryId: null,
+        templates,
+      }, { silent: true });
+    }
+    if (nextTemplate.categoryId && !readWorkspaceCache(userId, tenantSlug, nextTemplate.categoryId)) {
+      const templates = allCache.templates.filter((template) => template.categoryId === nextTemplate.categoryId);
+      writeWorkspaceCache(userId, tenantSlug, nextTemplate.categoryId, {
+        ...allCache,
+        selectedCategoryId: nextTemplate.categoryId,
+        templates,
+      }, { silent: true });
+    }
   }
 
   window.dispatchEvent(
