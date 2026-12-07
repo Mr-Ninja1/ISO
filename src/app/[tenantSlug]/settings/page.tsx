@@ -14,6 +14,8 @@ import { SettingsPageClient } from "@/components/settings/SettingsPageClient";
 const isCapacitorBuild = process.env.CAPACITOR_BUILD === "1";
 const SSR_BUDGET_MS = 400;
 
+export const dynamic = "force-dynamic";
+
 type BudgetResult<T> = { timedOut: false; value: T } | { timedOut: true };
 
 async function withBudget<T>(promise: Promise<T>, ms: number): Promise<BudgetResult<T>> {
