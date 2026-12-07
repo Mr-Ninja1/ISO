@@ -7,6 +7,8 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const sources = [
   [path.join(root, "node_modules", "pdfjs-dist", "build", "pdf.mjs"), "pdf.mjs"],
   [path.join(root, "node_modules", "pdfjs-dist", "build", "pdf.worker.min.mjs"), "pdf.worker.min.mjs"],
+  [path.join(root, "node_modules", "pdfjs-dist", "legacy", "build", "pdf.mjs"), "pdf.legacy.mjs"],
+  [path.join(root, "node_modules", "pdfjs-dist", "legacy", "build", "pdf.worker.min.mjs"), "pdf.legacy.worker.min.mjs"],
 ];
 const destinationDir = path.join(root, "public");
 

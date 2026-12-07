@@ -14,6 +14,7 @@ import { MY_FORMS_CATEGORY_FILTER } from "@/lib/workspacePayload";
 import { collectHtmlFormFields } from "@/lib/documents/htmlFormSchema";
 import { resolveSourceMimeType } from "@/lib/ai/sourceDocument";
 import type { DocumentTemplateV1 } from "@/types/documentForms";
+import { useResolvedTenantSlug } from "@/lib/client/resolveTenantSlug";
 
 const PREVIEW_ROWS = 20;
 
@@ -64,6 +65,7 @@ async function cacheSavedTemplate(tenantSlug: string, result: Record<string, unk
 export function DocumentImportClient({ tenantSlug }: { tenantSlug: string }) {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const activeTenantSlug = useResolvedTenantSlug(tenantSlug);
   const { session } = useAuth();
   const token = session?.access_token || "";
   const [file, setFile] = useState<File | null>(null);
@@ -83,12 +85,12 @@ export function DocumentImportClient({ tenantSlug }: { tenantSlug: string }) {
   }, [initialCategoryId]);
 
   useEffect(() => {
-    if (!token) return;
-    fetch(`${apiUrl("/api/workspace")}?tenantSlug=${encodeURIComponent(tenantSlug)}`, { headers: { Authorization: `Bearer ${token}` } })
+    if (!token || !activeTenantSlug) return;
+    fetch(`${apiUrl("/api/workspace")}?tenantSlug=${encodeURIComponent(activeTenantSlug)}`, { headers: { Authorization: `Bearer ${token}` } })
       .then((response) => response.json())
       .then((data) => setCategories(Array.isArray(data.categories) ? data.categories : []))
       .catch(() => setCategories([]));
-  }, [tenantSlug, token]);
+  }, [activeTenantSlug, token]);
 
   function selectFile(selected: File | null) {
     setError("");
@@ -115,7 +117,7 @@ export function DocumentImportClient({ tenantSlug }: { tenantSlug: string }) {
     setError("");
     try {
       const body = new FormData();
-      body.set("tenantSlug", tenantSlug);
+      body.set("tenantSlug", activeTenantSlug);
       body.set("file", file);
       const response = await fetch(apiUrl("/api/templates/document-rebuild-analyze"), {
         method: "POST",
@@ -125,9 +127,9 @@ export function DocumentImportClient({ tenantSlug }: { tenantSlug: string }) {
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || `Could not build the form (${response.status}).`);
       if (result.reused) {
-        await cacheSavedTemplate(tenantSlug, result);
-        requestWorkspaceRevalidate(tenantSlug);
-        router.push(workspaceHref(tenantSlug, typeof result.categoryId === "string" ? result.categoryId : null));
+        await cacheSavedTemplate(activeTenantSlug, result);
+        requestWorkspaceRevalidate(activeTenantSlug);
+        router.push(workspaceHref(activeTenantSlug, typeof result.categoryId === "string" ? result.categoryId : null));
         return;
       }
       setTemplate(result.template as DocumentTemplateV1);
@@ -141,12 +143,12 @@ export function DocumentImportClient({ tenantSlug }: { tenantSlug: string }) {
   }
 
   async function saveForm() {
-    if (!file || !template?.htmlForm || !token) return;
+    if (!file || !template?.htmlForm || !token || !activeTenantSlug) return;
     setBusy(true);
     setError("");
     try {
       const body = new FormData();
-      body.set("tenantSlug", tenantSlug);
+      body.set("tenantSlug", activeTenantSlug);
       body.set("title", template.title);
       body.set("categoryId", categoryId);
       body.set("schema", JSON.stringify(template));
@@ -158,9 +160,9 @@ export function DocumentImportClient({ tenantSlug }: { tenantSlug: string }) {
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || `Could not save the form (${response.status}).`);
-      await cacheSavedTemplate(tenantSlug, result);
-      requestWorkspaceRevalidate(tenantSlug);
-      router.push(workspaceHref(tenantSlug, typeof result.categoryId === "string" ? result.categoryId : categoryId || null));
+      await cacheSavedTemplate(activeTenantSlug, result);
+      requestWorkspaceRevalidate(activeTenantSlug);
+      router.push(workspaceHref(activeTenantSlug, typeof result.categoryId === "string" ? result.categoryId : categoryId || null));
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not save the form.");
     } finally {
@@ -180,7 +182,7 @@ export function DocumentImportClient({ tenantSlug }: { tenantSlug: string }) {
         </div>
         <div className="flex shrink-0 items-center gap-2">
           {stage === "review" && <button type="button" disabled={busy || !template?.title.trim()} onClick={() => void saveForm()} className="inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-[var(--hse-teal)] px-3 text-sm font-semibold text-white disabled:opacity-45 sm:h-10 sm:px-4">{busy && <Loader2 className="h-4 w-4 animate-spin" />}{busy ? "Saving…" : "Save form"}</button>}
-          <button type="button" onClick={() => router.push(workspaceHref(tenantSlug, null))} className="inline-flex h-9 items-center gap-2 rounded-lg border border-foreground/15 px-3 text-sm hover:bg-foreground/[0.04]"><ArrowLeft className="h-4 w-4" /><span className="hidden sm:inline">Workspace</span></button>
+          <button type="button" onClick={() => router.push(workspaceHref(activeTenantSlug || tenantSlug, null))} className="inline-flex h-9 items-center gap-2 rounded-lg border border-foreground/15 px-3 text-sm hover:bg-foreground/[0.04]"><ArrowLeft className="h-4 w-4" /><span className="hidden sm:inline">Workspace</span></button>
         </div>
       </header>
 

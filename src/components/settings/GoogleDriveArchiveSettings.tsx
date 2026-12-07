@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Loader2, RefreshCw } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
 import { apiUrl } from "@/lib/client/apiBase";
+import { isCapacitorNativeApp } from "@/lib/capacitor/runtime";
 
 type DriveStatus = { connected: boolean; canManage: boolean; email: string | null; lastArchivedAt: string | null; lastError: string | null; archiveAfterDays: number; archivedCount: number };
 
@@ -41,8 +42,37 @@ export function GoogleDriveArchiveSettings({ tenantSlug }: { tenantSlug: string 
   async function connect() {
     setBusy(true); setMessage("");
     try {
-      const json = await request(`/api/archive/google/connect?tenantSlug=${encodeURIComponent(tenantSlug)}`);
-      window.location.assign(json.authorizationUrl);
+      const native = isCapacitorNativeApp();
+      const json = await request(`/api/archive/google/connect?tenantSlug=${encodeURIComponent(tenantSlug)}${native ? "&native=1" : ""}`);
+      if (!native) {
+        window.location.assign(json.authorizationUrl);
+        return;
+      }
+      const [{ App }, { Browser }] = await Promise.all([
+        import("@capacitor/app"),
+        import("@capacitor/browser"),
+      ]);
+      let handled = false;
+      let listener: Awaited<ReturnType<typeof App.addListener>> | null = null;
+      listener = await App.addListener("appUrlOpen", ({ url }) => {
+        let callback: URL;
+        try { callback = new URL(url); } catch { return; }
+        if (callback.protocol !== "com.isogrid.app:" || callback.hostname !== "drive" || callback.pathname !== "/callback") return;
+        handled = true;
+        void listener?.remove();
+        void Browser.close().catch(() => {});
+        const result = callback.searchParams.get("result");
+        setMessage(result === "connected" ? "Google Drive connected." : result === "denied" ? "Google Drive access was cancelled." : "Google Drive could not be connected. Try again.");
+        setBusy(false);
+        void load().catch(() => {});
+      });
+      await Browser.open({ url: json.authorizationUrl });
+      window.setTimeout(() => {
+        if (!handled) {
+          void listener?.remove();
+          setBusy(false);
+        }
+      }, 5 * 60_000);
     } catch (error) { setMessage(error instanceof Error ? error.message : "Could not connect Google Drive"); setBusy(false); }
   }
 
@@ -64,7 +94,17 @@ export function GoogleDriveArchiveSettings({ tenantSlug }: { tenantSlug: string 
     setBusy(true); setMessage("");
     try {
       const result = await request(`/api/archive/google/status?tenantSlug=${encodeURIComponent(tenantSlug)}`, { method: "POST" });
-      setMessage(result.archived ? `Archived ${result.archived} submitted form${result.archived === 1 ? "" : "s"}.` : "No forms have reached the archive age yet.");
+      const legacyCount = Number(result.archived || 0);
+      const uploadedPdfs = Number(result.uploadedPdfs || 0);
+      const failedPdfs = Number(result.failedPdfs || 0);
+      const outcomes = [
+        legacyCount ? `${legacyCount} older form${legacyCount === 1 ? "" : "s"}` : "",
+        uploadedPdfs ? `${uploadedPdfs} submitted PDF${uploadedPdfs === 1 ? "" : "s"}` : "",
+      ].filter(Boolean);
+      setMessage([
+        outcomes.length ? `Archived ${outcomes.join(" and ")} to Google Drive.` : "No submitted forms were waiting to be archived.",
+        failedPdfs ? `${failedPdfs} PDF${failedPdfs === 1 ? " was" : "s were"} not uploaded and will retry. ${Array.isArray(result.pdfErrors) ? result.pdfErrors[0] || "" : ""}` : "",
+      ].filter(Boolean).join(" "));
       await load();
       window.dispatchEvent(new Event("audits-cache-invalidated"));
     } catch (error) { setMessage(error instanceof Error ? error.message : "Could not archive forms"); }
@@ -93,7 +133,7 @@ export function GoogleDriveArchiveSettings({ tenantSlug }: { tenantSlug: string 
             </label>
             <button type="button" disabled={busy || !status.canManage} onClick={() => void saveAge()} className="h-9 rounded-md border border-foreground/20 px-3 text-xs font-medium disabled:opacity-50">Save age</button>
             {status.connected ? <button type="button" disabled={busy || !status.canManage} onClick={() => void disconnect()} className="h-9 rounded-md border border-foreground/20 px-3 text-xs font-medium disabled:opacity-50">Disconnect Drive</button> : <button type="button" disabled={busy || !status.canManage} onClick={() => void connect()} className="h-9 rounded-md bg-[var(--hse-teal)] px-3 text-xs font-semibold text-white disabled:opacity-50">Connect Google Drive</button>}
-            {status.connected ? <button type="button" disabled={busy || !status.canManage} onClick={() => void archiveNow()} className="h-9 rounded-md border border-foreground/20 px-3 text-xs font-medium disabled:opacity-50">Archive eligible forms now</button> : null}
+            {status.connected ? <button type="button" disabled={busy || !status.canManage} onClick={() => void archiveNow()} className="h-9 rounded-md border border-foreground/20 px-3 text-xs font-medium disabled:opacity-50">Archive submitted forms now</button> : null}
           </div>
           {status.lastError ? <p className="mt-3 rounded-md bg-amber-50 p-2 text-xs text-amber-900">Last archive error: {status.lastError}. Source forms remain safe in the database.</p> : null}
         </>

@@ -14,10 +14,14 @@ export async function POST(req: Request) {
     const form = await req.formData();
     const tenantSlug = String(form.get("tenantSlug") || "").trim();
     const templateId = String(form.get("templateId") || "").trim();
+    const requestedSubmissionId = String(form.get("submissionId") || "").trim();
     const filename = String(form.get("filename") || "completed-form.pdf").replace(/[\\/<>\r\n]/g, "_").slice(0, 180);
     const pdfFile = form.get("file");
     if (!tenantSlug || !templateId || !(pdfFile instanceof File)) {
       return NextResponse.json({ error: "Invalid completed PDF request." }, { status: 400 });
+    }
+    if (requestedSubmissionId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestedSubmissionId)) {
+      return NextResponse.json({ error: "Invalid submission ID." }, { status: 400 });
     }
     if ((pdfFile.type && pdfFile.type !== "application/pdf") || pdfFile.size <= 0 || pdfFile.size > 20 * 1024 * 1024) {
       return NextResponse.json({ error: "Completed PDF must be no larger than 20 MB." }, { status: 400 });
@@ -36,8 +40,17 @@ export async function POST(req: Request) {
 
     const service = createServiceRoleSupabase();
     if (!service) return NextResponse.json({ error: "Server storage is not configured." }, { status: 503 });
-    const submissionId = randomUUID();
     const fileHash = createHash("sha256").update(bytes).digest("hex");
+    const submissionId = requestedSubmissionId || randomUUID();
+    if (requestedSubmissionId) {
+      const { data: existing } = await service.from("document_submission_archives")
+        .select("id,status,sha256,filename")
+        .eq("id", submissionId).eq("tenant_id", auth.tenant.id).maybeSingle();
+      if (existing) {
+        if (existing.sha256 !== fileHash) return NextResponse.json({ error: "This submission ID is already used by a different PDF." }, { status: 409 });
+        return NextResponse.json({ ok: true, status: existing.status === "uploaded" ? "uploaded" : "queued", submissionId, filename: existing.filename || filename }, { status: existing.status === "uploaded" ? 200 : 202 });
+      }
+    }
     const storageKey = `${auth.tenant.id}/submissions/${submissionId}.pdf`;
     const { error: storeError } = await service.storage.from("document-submissions").upload(storageKey, bytes, {
       contentType: "application/pdf",

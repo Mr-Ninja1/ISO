@@ -3,6 +3,8 @@ import { getBearerToken, getRouteUser } from "@/lib/supabase/routeAuth";
 import { hasPermission } from "@/lib/roleGate";
 import { createServiceRoleSupabase } from "@/lib/supabase/serviceRole";
 import { archiveTenantSubmissions } from "@/lib/runGoogleDriveArchival";
+import { decryptArchiveCredential } from "@/lib/googleDriveArchive";
+import { archiveQueuedDocumentPdfs } from "@/lib/runDocumentPdfQueue";
 
 async function context(req: Request) {
   const token = getBearerToken(req);
@@ -47,10 +49,31 @@ export async function POST(req: Request) {
   const ctx = await context(req);
   if ("response" in ctx) return ctx.response;
   if (!hasPermission(ctx.role, "brand.manage")) return NextResponse.json({ error: "Brand admin permission required" }, { status: 403 });
+  const { data: integration, error: integrationError } = await ctx.svc.from("tenant_google_drive_archives")
+    .select("refresh_token_encrypted").eq("tenant_id", ctx.tenantId).maybeSingle();
+  if (integrationError) return NextResponse.json({ error: integrationError.message }, { status: 500 });
+  if (!integration?.refresh_token_encrypted) return NextResponse.json({ error: "Connect Google Drive before archiving submitted forms." }, { status: 409 });
   const { data: plan } = await ctx.svc.from("tenant_storage_plans").select("audit_archive_after_days").eq("tenant_id", ctx.tenantId).maybeSingle();
   try {
-    const result = await archiveTenantSubmissions(ctx.svc, ctx.tenantId, Number(plan?.audit_archive_after_days || 365));
-    return NextResponse.json({ ok: true, ...result });
+    const [legacyResult, pdfResult] = await Promise.all([
+      archiveTenantSubmissions(ctx.svc, ctx.tenantId, Number(plan?.audit_archive_after_days || 365)),
+      archiveQueuedDocumentPdfs(ctx.svc, ctx.tenantId, decryptArchiveCredential(integration.refresh_token_encrypted as string)),
+    ]);
+    const lastError = pdfResult.failed
+      ? `${pdfResult.failed} submitted PDF upload(s) failed: ${pdfResult.errors[0] || "They remain queued for retry."}`
+      : null;
+    await ctx.svc.from("tenant_google_drive_archives").update({
+      last_archived_at: new Date().toISOString(),
+      last_error: lastError,
+    }).eq("tenant_id", ctx.tenantId);
+    return NextResponse.json({
+      ok: true,
+      ...legacyResult,
+      uploadedPdfs: pdfResult.uploaded,
+      failedPdfs: pdfResult.failed,
+      queuedPdfs: pdfResult.queued,
+      pdfErrors: pdfResult.errors,
+    });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Google Drive archival failed";
     await ctx.svc.from("tenant_google_drive_archives").update({ last_error: message }).eq("tenant_id", ctx.tenantId);

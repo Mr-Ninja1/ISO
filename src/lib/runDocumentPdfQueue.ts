@@ -29,6 +29,7 @@ export async function archiveQueuedDocumentPdfs(supabase: SupabaseClient, tenant
 
   let uploaded = 0;
   let failed = 0;
+  const errors: string[] = [];
   for (const row of rows || []) {
     const id = row.id as string;
     const storageKey = row.storage_key as string | null;
@@ -59,8 +60,9 @@ export async function archiveQueuedDocumentPdfs(supabase: SupabaseClient, tenant
         attempts: Number(row.attempts || 0) + 1,
         last_error: message.slice(0, 500),
       }).eq("id", id).eq("tenant_id", tenantId);
+      errors.push(`${String(row.filename || "Submitted PDF")}: ${message.slice(0, 300)}`);
       failed += 1;
     }
   }
-  return { uploaded, failed, queued: rows?.length || 0 };
+  return { uploaded, failed, queued: rows?.length || 0, errors };
 }
