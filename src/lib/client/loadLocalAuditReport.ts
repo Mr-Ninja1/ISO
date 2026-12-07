@@ -4,7 +4,7 @@ import type { AuditReportData } from "@/types/auditReport";
 import { readAuditsListCache } from "@/lib/client/auditsListCache";
 import { getOfflineSubmittedForms } from "@/lib/client/auditSyncQueue";
 import { readAuditTemplateCache } from "@/lib/client/auditTemplateCache";
-import { dbGetTemplate, dbListOutbox } from "@/lib/client/formsDb";
+import { dbGetTemplate, dbGetPdfSubmission, dbListOutbox } from "@/lib/client/formsDb";
 import type { FormSchemaV1 } from "@/types/forms";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -73,6 +73,28 @@ export function buildReportFromListCache(
 /** Queued / offline-only submission payloads keyed by server audit id or draft id. */
 export async function buildReportFromDeviceStores(tenantSlug: string, auditId: string): Promise<AuditReportData | null> {
   if (!tenantSlug || !auditId) return null;
+
+  const pdfId = auditId.startsWith("pending:") ? auditId.slice("pending:".length) : auditId;
+  try {
+    const pdf = await dbGetPdfSubmission(pdfId);
+    if (pdf && pdf.tenantSlug === tenantSlug) {
+      const template = await dbGetTemplate(tenantSlug, pdf.templateId);
+      return {
+        id: auditId,
+        status: "SUBMITTED",
+        createdAt: new Date(pdf.createdAt).toISOString(),
+        payload: {},
+        tenant: { name: template?.tenantName || tenantSlug, slug: tenantSlug, logoUrl: template?.tenantLogoUrl ?? null },
+        template: { title: pdf.templateTitle || template?.title || "Form", schema: template?.schema ?? null },
+        templateId: pdf.templateId,
+        documentPdf: true,
+        documentFilename: pdf.filename,
+        archivePending: pdf.pendingSync,
+      };
+    }
+  } catch {
+    // Continue to older offline submission stores.
+  }
   if (isServerAuditId(auditId)) return null;
 
   try {

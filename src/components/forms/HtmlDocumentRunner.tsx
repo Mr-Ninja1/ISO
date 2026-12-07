@@ -2,12 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Download, Loader2, Send } from "lucide-react";
+import { NotificationModal } from "@/components/NotificationModal";
 import { HtmlFormView, type HtmlTableValues } from "@/components/forms/HtmlFormView";
 import { dbClearDraft, dbGetDraft, dbPutDraft } from "@/lib/client/formsDb";
-import { apiUrl } from "@/lib/client/apiBase";
-import { isAppOffline } from "@/lib/client/appOffline";
-import { generatePdfBlobFromElement } from "@/lib/pdfGenerator";
-import { collectHtmlFormFields, resolveHtmlFormOrientation } from "@/lib/documents/htmlFormSchema";
+import { downloadSubmittedPdf, saveAndSubmitDocumentPdf } from "@/lib/client/documentPdfSubmissions";
+import { generateHtmlFormVectorPdf } from "@/lib/htmlFormPdfExport";
+import { collectHtmlFormFields } from "@/lib/documents/htmlFormSchema";
 import type { DocumentTemplateV1 } from "@/types/documentForms";
 import type { HtmlFormDocument } from "@/types/htmlForm";
 
@@ -17,15 +17,6 @@ function initialTableValues(layout: HtmlFormDocument): HtmlTableValues {
     if (block.type === "table") tables[block.key] = Array.from({ length: block.initialRows }, () => Object.fromEntries(block.columns.map((column) => [column.key, ""])));
   }
   return tables;
-}
-
-function downloadBlob(blob: Blob, filename: string) {
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = filename;
-  anchor.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }
 
 function isMissingRequiredValue(field: ReturnType<typeof collectHtmlFormFields>[number], value: unknown) {
@@ -50,6 +41,7 @@ export function HtmlDocumentRunner({
 }) {
   const layout = schema.htmlForm;
   const formRef = useRef<HTMLDivElement>(null);
+  const submitGuardRef = useRef(false);
   const [values, setValues] = useState<Record<string, unknown>>({});
   const [tableValues, setTableValues] = useState<HtmlTableValues>(() => layout ? initialTableValues(layout) : {});
   const [hydrated, setHydrated] = useState(false);
@@ -57,6 +49,7 @@ export function HtmlDocumentRunner({
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
   const [completedPdf, setCompletedPdf] = useState<Blob | null>(null);
+  const [successMessage, setSuccessMessage] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -113,6 +106,7 @@ export function HtmlDocumentRunner({
   }, [layout]);
 
   async function submit() {
+    if (submitGuardRef.current) return;
     if (!layout || !formRef.current) return;
     const missing = collectHtmlFormFields(layout).find((field) => {
       const value = values[field.key];
@@ -122,50 +116,41 @@ export function HtmlDocumentRunner({
       setError(`${missing.label} is required.`);
       return;
     }
+    submitGuardRef.current = true;
     setSubmitting(true);
     setError("");
     setStatus("");
     formRef.current.classList.add("pdf-exporting");
     try {
-      const blob = await generatePdfBlobFromElement(formRef.current, { orientation: resolveHtmlFormOrientation(layout), scale: 2.5, documentTitle: schema.title });
+      const blob = await generateHtmlFormVectorPdf(layout, values, tableValues, schema.title);
       setCompletedPdf(blob);
       const filename = `${schema.title.replace(/[^a-z0-9-_ ]/gi, "").trim() || "completed-form"}.pdf`;
-      if (!accessToken || isAppOffline()) {
-        downloadBlob(blob, filename);
-        setStatus("PDF downloaded. Connect to submit it to Google Drive.");
-        return;
-      }
-      const form = new FormData();
-      form.set("tenantSlug", tenantSlug);
-      form.set("templateId", templateId);
-      form.set("filename", filename);
-      form.set("file", new File([blob], filename, { type: "application/pdf" }));
-      const response = await fetch(apiUrl("/api/templates/document-submit"), {
-        method: "POST",
-        headers: { Authorization: `Bearer ${accessToken}` },
-        body: form,
+      const submission = await saveAndSubmitDocumentPdf({
+        tenantSlug,
+        templateId,
+        templateTitle: schema.title,
+        filename,
+        blob,
+        accessToken,
       });
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        downloadBlob(blob, filename);
-        throw new Error(`${result.error || "Google Drive upload failed."} A copy was downloaded to this device.`);
-      }
       await dbClearDraft(tenantSlug, templateId, initialAuditId);
-      setStatus(result.status === "queued"
-        ? "Completed PDF queued for Google Drive. It will stay in temporary storage until Drive confirms the upload."
-        : "Completed PDF saved to Google Drive.");
+      setSuccessMessage(submission.synced
+        ? "Your completed PDF is saved in Submitted Forms."
+        : "Your form is saved on this device and will appear in Submitted Forms when it syncs after reconnecting.");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not create the completed PDF.");
     } finally {
       formRef.current?.classList.remove("pdf-exporting");
+      submitGuardRef.current = false;
       setSubmitting(false);
     }
   }
 
   if (!layout) return <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">This rebuilt form is missing its layout description.</div>;
+  const completedFilename = `${schema.title.replace(/[^a-z0-9-_ ]/gi, "").trim() || "completed-form"}.pdf`;
   return <div className="mx-auto flex w-full max-w-6xl flex-col gap-3 pb-24 sm:pb-6">
     <div className="sticky top-0 z-20 flex items-center justify-between rounded-lg border border-foreground/15 bg-background/95 px-3 py-2 shadow-sm backdrop-blur">
-      <div><h1 className="text-sm font-semibold">{schema.title}</h1><p className="text-xs text-foreground/60">Draft saves on this device</p></div>
+      <div><h1 className="text-sm font-semibold">{schema.title}</h1><p className="text-xs text-foreground/60">{process.env.NODE_ENV !== "production" ? "Local vector test · upload paused" : "Draft saves on this device"}</p></div>
       <button type="button" disabled={submitting || !hydrated} onClick={() => void submit()} className="inline-flex h-9 items-center gap-2 rounded bg-foreground px-3 text-xs font-semibold text-background disabled:opacity-50">
         {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}{submitting ? "Submitting…" : "Submit form"}
       </button>
@@ -173,6 +158,7 @@ export function HtmlDocumentRunner({
     <HtmlFormView ref={formRef} documentLayout={layout} interactive values={values} tableValues={tableValues} onValueChange={onValueChange} onTableValueChange={onTableValueChange} onAddRow={onAddRow} />
     {status && <p aria-live="polite" className="text-xs text-foreground/60">{status}</p>}
     {error && <div role="alert" className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</div>}
-    {completedPdf && <button type="button" onClick={() => downloadBlob(completedPdf, `${schema.title.replace(/[^a-z0-9-_ ]/gi, "").trim() || "completed-form"}.pdf`)} className="inline-flex h-10 items-center justify-center gap-2 self-start rounded-md border border-foreground/20 px-4 text-sm"><Download className="h-4 w-4" />Download PDF again</button>}
+    {completedPdf && <button type="button" onClick={() => void downloadSubmittedPdf(completedPdf, completedFilename)} className="inline-flex h-10 items-center justify-center gap-2 self-start rounded-md border border-foreground/20 px-4 text-sm"><Download className="h-4 w-4" />Download PDF again</button>}
+    <NotificationModal open={Boolean(successMessage)} title="Form submitted" message={successMessage} tone="success" actionLabel="Done" onClose={() => setSuccessMessage("")} />
   </div>;
 }

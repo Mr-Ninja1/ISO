@@ -32,6 +32,8 @@ import {
 import { isOfflineBootstrapComplete } from "@/lib/client/offlineBootstrap";
 import { isTenantTemplateBulkCached } from "@/lib/client/offlineTemplateWarmup";
 import { fetchAndCacheAuditsList } from "@/lib/client/auditsListSync";
+import { dbCountPendingPdfSubmissions } from "@/lib/client/formsDb";
+import { syncPendingDocumentPdfs } from "@/lib/client/documentPdfSubmissions";
 
 const REMOTE_CHANGE_CHECK_INTERVAL_MS = 5 * 60_000;
 const AUDITS_PULL_INTERVAL_MS = 2 * 60_000;
@@ -42,7 +44,8 @@ const FLUSH_INTERVAL_MS = 45_000;
 
 async function readPendingCountAsync() {
   const auditPending = await getPendingAuditSyncCountAsync();
-  return auditPending + getPendingTemplateSyncCount() + getPendingBackgroundMutationCount();
+  const pdfPending = await dbCountPendingPdfSubmissions();
+  return auditPending + pdfPending + getPendingTemplateSyncCount() + getPendingBackgroundMutationCount();
 }
 
 function workspaceChangeSignatureKey(tenantSlug: string) {
@@ -313,6 +316,9 @@ export function BackgroundSyncManager() {
       flushController = controller;
       setSyncing(true);
       try {
+        // Completed PDFs are queued as files, never as answer payloads.
+        await syncPendingDocumentPdfs(accessToken);
+        if (!active || controller.signal.aborted) return;
         // Always flush audit outbox when online — do not gate on localStorage-only counts.
         await flushAuditSyncQueue(accessToken, controller.signal, userIdRef.current);
         if (!active || controller.signal.aborted) return;

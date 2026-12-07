@@ -48,11 +48,24 @@ export type DbOutboxRow = {
   lastError?: string | null;
 };
 
+export type DbPdfSubmissionRow = {
+  id: string;
+  tenantSlug: string;
+  templateId: string;
+  templateTitle: string;
+  filename: string;
+  pdfBytes: ArrayBuffer;
+  createdAt: number;
+  pendingSync: boolean;
+  lastError?: string | null;
+};
+
 class IsoFormsDb extends Dexie {
   templates!: Table<DbTemplateRow, string>;
   documents!: Table<DbDocumentAssetRow, string>;
   drafts!: Table<DbDraftRow, string>;
   outbox!: Table<DbOutboxRow, string>;
+  pdfSubmissions!: Table<DbPdfSubmissionRow, string>;
 
   constructor() {
     super("iso_forms_v1");
@@ -79,6 +92,13 @@ class IsoFormsDb extends Dexie {
       drafts: "&key, tenantSlug, templateId, updatedAtLocal",
       outbox: "&id, tenantSlug, templateId, createdAt, clientSubmissionId",
       documents: "&key, tenantSlug, templateId, updatedAtLocal",
+    });
+    this.version(4).stores({
+      templates: "&key, tenantSlug, templateId, updatedAt, cachedAt",
+      drafts: "&key, tenantSlug, templateId, updatedAtLocal",
+      outbox: "&id, tenantSlug, templateId, createdAt, clientSubmissionId",
+      documents: "&key, tenantSlug, templateId, updatedAtLocal",
+      pdfSubmissions: "&id, tenantSlug, templateId, createdAt",
     });
 
     this.templates.mapToClass(class {});
@@ -299,5 +319,41 @@ export async function dbDeleteOutbox(id: string): Promise<void> {
   const db = getDb();
   if (!db) return;
   await db.outbox.delete(id);
+}
+
+export async function dbPutPdfSubmission(row: DbPdfSubmissionRow): Promise<void> {
+  const db = getDb();
+  if (!db) return;
+  await db.pdfSubmissions.put(row);
+}
+
+export async function dbGetPdfSubmission(id: string): Promise<DbPdfSubmissionRow | null> {
+  const db = getDb();
+  if (!db) return null;
+  return (await db.pdfSubmissions.get(id)) ?? null;
+}
+
+export async function dbListPdfSubmissions(tenantSlug: string): Promise<DbPdfSubmissionRow[]> {
+  const db = getDb();
+  if (!db) return [];
+  return db.pdfSubmissions.where("tenantSlug").equals(tenantSlug).sortBy("createdAt");
+}
+
+export async function dbListPendingPdfSubmissions(): Promise<DbPdfSubmissionRow[]> {
+  const db = getDb();
+  if (!db) return [];
+  return (await db.pdfSubmissions.toArray()).filter((row) => row.pendingSync).sort((a, b) => a.createdAt - b.createdAt);
+}
+
+export async function dbCountPendingPdfSubmissions(): Promise<number> {
+  const db = getDb();
+  if (!db) return 0;
+  return (await db.pdfSubmissions.toArray()).filter((row) => row.pendingSync).length;
+}
+
+export async function dbDeletePdfSubmission(id: string): Promise<void> {
+  const db = getDb();
+  if (!db) return;
+  await db.pdfSubmissions.delete(id);
 }
 

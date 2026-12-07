@@ -15,6 +15,7 @@ import {
   dbGetTemplate,
   dbListOutbox,
   dbListOutboxAll,
+  dbListPdfSubmissions,
   dbMarkOutboxFailed,
 } from "@/lib/client/formsDb";
 import { clearClientSubmissionAttempt, readClientSubmissionId } from "@/lib/submissionMeta";
@@ -199,6 +200,13 @@ export async function getLivePendingAuditIds(tenantSlug: string): Promise<Set<st
     }
   } catch {
     // IndexedDB unavailable — sync lists above are still useful
+  }
+  try {
+    for (const row of await dbListPdfSubmissions(tenantSlug)) {
+      if (row.pendingSync) live.add(`pending:${row.id}`);
+    }
+  } catch {
+    // Local PDF queue is optional when browser storage is unavailable.
   }
   return live;
 }

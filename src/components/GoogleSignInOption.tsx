@@ -26,6 +26,7 @@ export function GoogleSignInOption({ disabled = false }: { disabled?: boolean })
       }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Google sign-in could not be started.");
+    } finally {
       setLoading(false);
     }
   }

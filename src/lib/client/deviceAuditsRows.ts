@@ -12,7 +12,7 @@ import {
   readAuditsListCache,
   type CachedAuditRow,
 } from "@/lib/client/auditsListCache";
-import { dbGetTemplate, dbListDraftsForTenant, dbListOutbox } from "@/lib/client/formsDb";
+import { dbGetTemplate, dbListDraftsForTenant, dbListOutbox, dbListPdfSubmissions } from "@/lib/client/formsDb";
 
 const LOCAL_DRAFT_PREFIX = "audit-local-draft:v1:";
 
@@ -144,6 +144,24 @@ function outboxToRow(item: { id: string; templateId: string; mode: "draft" | "su
 
 export async function loadDeviceAuditsRows(userId: string | null, tenantSlug: string): Promise<CachedAuditRow[]> {
   let rows = collectDeviceSubmittedRows(userId, tenantSlug);
+
+  const pdfSubmissions = await dbListPdfSubmissions(tenantSlug);
+  const pdfRows: CachedAuditRow[] = pdfSubmissions.map((item) => {
+    const at = isoFromMs(item.createdAt);
+    return {
+      id: item.pendingSync ? `pending:${item.id}` : item.id,
+      status: "SUBMITTED",
+      templateId: item.templateId,
+      createdAt: at,
+      updatedAt: at,
+      submittedAt: at,
+      template: { title: item.templateTitle || "Form" },
+      documentPdf: true,
+      filename: item.filename,
+      devicePending: item.pendingSync,
+    };
+  });
+  rows = mergeAuditsRows(rows, pdfRows);
 
   const outbox = await dbListOutbox(tenantSlug);
   if (outbox.length) {

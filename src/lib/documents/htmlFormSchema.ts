@@ -117,7 +117,7 @@ const logoBadgeSchema = z.discriminatedUnion("kind", [
 const htmlFormSchema = z.object({
   version: z.literal(1),
   pageOrientation: z.enum(["portrait", "landscape"]).optional(),
-  header: z.object({ logoBadge: logoBadgeSchema.optional() }).strict().optional(),
+  header: z.object({ layout: z.enum(["panel", "plain", "none"]).optional(), logoBadge: logoBadgeSchema.optional() }).strict().optional(),
   meta: z.object({
     title: requiredLabel("Untitled form"),
     subtitle: optionalLabel,

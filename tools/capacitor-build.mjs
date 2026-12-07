@@ -36,7 +36,9 @@ function run(command, args, env = {}) {
   const result = spawnSync(command, args, {
     cwd: root,
     stdio: "inherit",
-    shell: process.platform === "win32",
+    // Do not route the absolute Node executable through cmd.exe: Windows paths
+    // such as "C:\\Program Files\\nodejs\\node.exe" are split at the space.
+    shell: process.platform === "win32" && command !== process.execPath,
     env: { ...process.env, ...env },
   });
   if (result.status !== 0) {

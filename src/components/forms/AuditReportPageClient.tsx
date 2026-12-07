@@ -25,6 +25,8 @@ import {
 import type { FormSchemaV1 } from "@/types/forms";
 import { normalizeFormSchema } from "@/lib/normalizeFormSchema";
 import { recommendedPdfOrientationForColumns } from "@/lib/formFieldConstants";
+import { downloadSubmittedPdf, getLocalSubmittedPdfUrl } from "@/lib/client/documentPdfSubmissions";
+import { dbPutPdfSubmission } from "@/lib/client/formsDb";
 
 const SubmittedPdfPreview = dynamic(
   () => import("@/components/forms/SubmittedPdfPreview").then((module) => module.SubmittedPdfPreview),
@@ -104,6 +106,11 @@ export function AuditReportPageClient({
         };
         const enriched = await enrichReportWithCachedTemplateSchema(tenantSlug, templateId, merged);
         setAudit(enriched);
+        if (enriched.documentPdf) {
+          const pdfId = enriched.id.startsWith("pending:") ? enriched.id.slice("pending:".length) : enriched.id;
+          const localUrl = await getLocalSubmittedPdfUrl(pdfId);
+          if (localUrl && !cancelled) setDocumentPdfUrl(localUrl);
+        }
         return Boolean(enriched.template?.schema);
       };
 
@@ -121,6 +128,7 @@ export function AuditReportPageClient({
         localDisplayable = true;
         await applyLocal(fromDevice);
         if (!cancelled) setLoading(false);
+        if (fromDevice.documentPdf) return;
       }
 
       if (offline || !accessToken) {
@@ -178,7 +186,20 @@ export function AuditReportPageClient({
             const pdfError = await pdfResponse.json().catch(() => ({})) as { error?: string };
             throw new Error(pdfError.error || "Could not open the submitted PDF.");
           }
-          const objectUrl = URL.createObjectURL(await pdfResponse.blob());
+          const pdfBlob = await pdfResponse.blob();
+          const objectUrl = URL.createObjectURL(pdfBlob);
+          if (next.templateId) {
+            void pdfBlob.arrayBuffer().then((pdfBytes) => dbPutPdfSubmission({
+              id: next.id,
+              tenantSlug,
+              templateId: next.templateId!,
+              templateTitle: next.template.title,
+              filename: next.documentFilename || "submitted-form.pdf",
+              pdfBytes,
+              createdAt: Date.parse(next.createdAt) || Date.now(),
+              pendingSync: false,
+            })).catch(() => {});
+          }
           if (cancelled) {
             URL.revokeObjectURL(objectUrl);
             return;
@@ -283,7 +304,7 @@ export function AuditReportPageClient({
             <h1 className="text-lg font-semibold">{audit.template.title}</h1>
             <p className="text-xs text-foreground/60">{audit.documentFilename || "Completed PDF"}{audit.archivePending ? " · Waiting for Google Drive" : ""}</p>
           </div>
-          {documentPdfUrl ? <a href={documentPdfUrl} download={audit.documentFilename || "submitted-form.pdf"} className="inline-flex h-9 items-center rounded-md bg-foreground px-3 text-sm font-medium text-background">Download PDF</a> : null}
+          {documentPdfUrl ? <button type="button" onClick={() => { void fetch(documentPdfUrl).then((response) => response.blob()).then((blob) => downloadSubmittedPdf(blob, audit.documentFilename || "submitted-form.pdf")); }} className="inline-flex h-9 items-center rounded-md bg-foreground px-3 text-sm font-medium text-background">Download PDF</button> : null}
         </div>
         {documentPdfUrl ? (
           <SubmittedPdfPreview url={documentPdfUrl} />

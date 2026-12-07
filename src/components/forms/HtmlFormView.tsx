@@ -118,7 +118,7 @@ function HtmlLogoBadge({ badge }: { badge: HtmlFormLogoBadge }) {
   const badgeStyle: CSSProperties = {
     width: `${badge.widthMm ?? 8}mm`,
     height: `${badge.heightMm ?? 8}mm`,
-    ...(badge.kind === "text" ? { backgroundColor: badge.bgColor || "#16365c", color: badge.textColor || "#ffffff", borderRadius: shapeRadius } : {}),
+    ...(badge.kind === "text" ? { backgroundColor: badge.bgColor || "#000000", color: badge.textColor || "#ffffff", borderRadius: shapeRadius } : {}),
   };
   return <span aria-hidden={badge.kind === "image"} className={`html-form-logo-slot ${badge.kind === "text" ? "html-form-logo-badge" : "html-form-logo-slot-empty"}`} style={badgeStyle}>{badge.kind === "text" ? badge.text : null}</span>;
 }
@@ -313,8 +313,9 @@ export function HtmlFormView({
   const theme = documentLayout.theme;
   const pageOrientation = resolveHtmlFormOrientation(documentLayout);
   const logoBadge = documentLayout.header?.logoBadge;
+  const headerLayout = documentLayout.header?.layout || "panel";
   const hasDocumentMeta = Boolean(documentLayout.meta.documentNumber || documentLayout.meta.revision || documentLayout.meta.issueDate);
-  const splitIdentityHeader = Boolean(documentLayout.meta.organization && (logoBadge || hasDocumentMeta));
+  const splitIdentityHeader = headerLayout === "panel" && Boolean(documentLayout.meta.organization && (logoBadge || hasDocumentMeta));
   const renderSection = (section: HtmlFormDocument["pages"][number]["sections"][number]) => <section className="html-form-section" key={section.id}>
     {section.title && <h2>{section.title}</h2>}
     <div className="html-form-section-content">{section.blocks.map((block, blockIndex) => <RenderBlock
@@ -354,7 +355,7 @@ export function HtmlFormView({
   };
   return <div ref={ref} className={`html-form-document ${className}`} style={{ "--html-form-primary": theme.primary, "--html-form-border": theme.border } as CSSProperties}>
     {documentLayout.pages.map((page, pageIndex) => <article className={`html-form-page html-form-page-${pageOrientation} pdf-page-node`} data-orientation={pageOrientation} key={`page_${pageIndex}`}>
-      <header className={`html-form-header ${splitIdentityHeader ? "html-form-header-with-identity" : ""}`}>
+      {headerLayout !== "none" && <header className={`html-form-header ${splitIdentityHeader ? "html-form-header-with-identity" : ""} ${headerLayout === "plain" ? "html-form-header-plain" : ""}`}>
         {splitIdentityHeader ? <>
           <div className="html-form-header-identity">
             {logoBadge && <HtmlLogoBadge badge={logoBadge} />}
@@ -369,13 +370,13 @@ export function HtmlFormView({
             {documentLayout.meta.subtitle && <p>{documentLayout.meta.subtitle}</p>}
           </div>
         </div>}
-        {(documentLayout.meta.documentNumber || documentLayout.meta.revision || documentLayout.meta.issueDate || documentLayout.pages.length > 1) && <div className="html-form-doc-meta">
+        {headerLayout === "panel" && (documentLayout.meta.documentNumber || documentLayout.meta.revision || documentLayout.meta.issueDate || documentLayout.pages.length > 1) && <div className="html-form-doc-meta">
           {documentLayout.meta.documentNumber && <div><b>Doc No:</b> {documentLayout.meta.documentNumber}</div>}
           {documentLayout.meta.revision && <div><b>Rev:</b> {documentLayout.meta.revision}</div>}
           {documentLayout.meta.issueDate && <div><b>Issued:</b> {documentLayout.meta.issueDate}</div>}
           {documentLayout.pages.length > 1 && <div><b>Page:</b> {pageIndex + 1} of {documentLayout.pages.length}</div>}
         </div>}
-      </header>
+      </header>}
       {renderSections(page.sections)}
     </article>)}
   </div>;

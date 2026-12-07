@@ -1,11 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { Download, Loader2, Send } from "lucide-react";
+import { NotificationModal } from "@/components/NotificationModal";
 import { dbClearDraft, dbGetDocumentAsset, dbGetDraft, dbPutDocumentAsset, dbPutDraft } from "@/lib/client/formsDb";
 import { apiUrl } from "@/lib/client/apiBase";
 import { isAppOffline } from "@/lib/client/appOffline";
+import { downloadSubmittedPdf, saveAndSubmitDocumentPdf } from "@/lib/client/documentPdfSubmissions";
 import { stampDocumentPdf } from "@/lib/documents/documentPdfExport";
 import type { DocumentTemplateV1 } from "@/types/documentForms";
 
@@ -36,15 +38,6 @@ function initialTableValues(schema: DocumentTemplateV1): TableValues {
   ]));
 }
 
-function downloadBlob(blob: Blob, filename: string) {
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = filename;
-  anchor.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
-}
-
 export function DocumentRenderer(props: Props) {
   if (props.schema.mode === "rebuild") {
     if (props.schema.htmlForm) return <HtmlDocumentRunner {...props} />;
@@ -65,6 +58,8 @@ function OverlayDocumentRenderer({ tenantSlug, templateId, initialAuditId, acces
   const [warnings, setWarnings] = useState<string[]>([]);
   const [completedPdf, setCompletedPdf] = useState<Blob | null>(null);
   const [pageIndex, setPageIndex] = useState(0);
+  const submitGuardRef = useRef(false);
+  const [successMessage, setSuccessMessage] = useState("");
 
   const currentPage = schema.pages[pageIndex] || schema.pages[0];
   const fields = useMemo(() => schema.fields.filter((field) => field.page === currentPage?.page), [schema.fields, currentPage]);
@@ -173,6 +168,7 @@ function OverlayDocumentRenderer({ tenantSlug, templateId, initialAuditId, acces
   }, []);
 
   async function createPdf() {
+    if (submitGuardRef.current) return;
     if (!pdfBytes) {
       setError("The source PDF is not ready yet.");
       return;
@@ -182,6 +178,7 @@ function OverlayDocumentRenderer({ tenantSlug, templateId, initialAuditId, acces
       setError(`${missing.label} is required.`);
       return;
     }
+    submitGuardRef.current = true;
     setSubmitting(true);
     setError("");
     setStatus("");
@@ -191,35 +188,22 @@ function OverlayDocumentRenderer({ tenantSlug, templateId, initialAuditId, acces
       setCompletedPdf(blob);
       setWarnings(result.warnings);
       const fileName = `${schema.title.replace(/[^a-z0-9-_ ]/gi, "").trim() || "completed-form"}.pdf`;
-      if (!accessToken || isAppOffline()) {
-        downloadBlob(blob, fileName);
-        setStatus("PDF downloaded. Connect to submit it to Google Drive.");
-        return;
-      }
-
-      const form = new FormData();
-      form.set("tenantSlug", tenantSlug);
-      form.set("templateId", templateId);
-      form.set("filename", fileName);
-      form.set("file", new File([blob], fileName, { type: "application/pdf" }));
-      const response = await fetch(apiUrl("/api/templates/document-submit"), {
-        method: "POST",
-        headers: { Authorization: `Bearer ${accessToken}` },
-        body: form,
+      const submission = await saveAndSubmitDocumentPdf({
+        tenantSlug,
+        templateId,
+        templateTitle: schema.title,
+        filename: fileName,
+        blob,
+        accessToken,
       });
-      const resultJson = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        downloadBlob(blob, fileName);
-        setError(`${resultJson.error || "Google Drive upload failed."} A copy was downloaded to this device.`);
-        return;
-      }
       await dbClearDraft(tenantSlug, templateId, initialAuditId);
-      setStatus(resultJson.status === "queued"
-        ? "Completed PDF queued for Google Drive. It will stay in temporary storage until Drive confirms the upload."
-        : "Completed PDF saved to Google Drive.");
+      setSuccessMessage(submission.synced
+        ? "Your completed PDF is saved in Submitted Forms."
+        : "Your form is saved on this device and will appear in Submitted Forms when it syncs after reconnecting.");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not create the completed PDF.");
     } finally {
+      submitGuardRef.current = false;
       setSubmitting(false);
     }
   }
@@ -253,7 +237,8 @@ function OverlayDocumentRenderer({ tenantSlug, templateId, initialAuditId, acces
       {schema.tables.length > 0 && <p className="text-xs text-foreground/60">PDF tables keep their printed row count. This form does not add rows beyond the uploaded page.</p>}
       {warnings.length > 0 && <div className="rounded-lg border border-amber-400/60 bg-amber-50 p-3 text-sm text-amber-900"><p className="font-medium">Some text did not fit its printed space:</p><ul className="list-disc pl-5">{warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul></div>}
       {error && <div role="alert" className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</div>}
-      {completedPdf && <button type="button" onClick={() => downloadBlob(completedPdf, `${schema.title.replace(/[^a-z0-9-_ ]/gi, "").trim() || "completed-form"}.pdf`)} className="inline-flex h-10 items-center justify-center gap-2 self-start rounded-md border border-foreground/20 px-4 text-sm"><Download className="h-4 w-4" />Download PDF again</button>}
+      {completedPdf && <button type="button" onClick={() => void downloadSubmittedPdf(completedPdf, `${schema.title.replace(/[^a-z0-9-_ ]/gi, "").trim() || "completed-form"}.pdf`)} className="inline-flex h-10 items-center justify-center gap-2 self-start rounded-md border border-foreground/20 px-4 text-sm"><Download className="h-4 w-4" />Download PDF again</button>}
+      <NotificationModal open={Boolean(successMessage)} title="Form submitted" message={successMessage} tone="success" actionLabel="Done" onClose={() => setSuccessMessage("")} />
     </div>
   );
 }

@@ -2,6 +2,7 @@ package com.isopro.app;
 
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
@@ -16,6 +17,7 @@ import com.getcapacitor.Bridge;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebViewClient;
 import java.io.InputStream;
+import org.json.JSONObject;
 
 /**
  * Serves exported tenant routes from the placeholder slug folder so any brand slug works offline.
@@ -52,6 +54,40 @@ public class MainActivity extends BridgeActivity {
     super.onCreate(savedInstanceState);
     ensureNotificationChannel();
     registerInAppBackNavigation();
+  }
+
+  @Override
+  protected void onNewIntent(Intent intent) {
+    setIntent(intent);
+    super.onNewIntent(intent);
+
+    Uri callback = intent == null ? null : intent.getData();
+    if (
+      intent == null
+        || !Intent.ACTION_VIEW.equals(intent.getAction())
+        || callback == null
+        || !"com.isogrid.app".equals(callback.getScheme())
+        || !"auth".equals(callback.getHost())
+        || !"/callback".equals(callback.getPath())
+    ) {
+      return;
+    }
+
+    Bridge bridge = getBridge();
+    WebView webView = bridge == null ? null : bridge.getWebView();
+    if (webView == null) return;
+
+    String code = JSONObject.quote(callback.getQueryParameter("code") == null ? "" : callback.getQueryParameter("code"));
+    String providerError = JSONObject.quote(
+      callback.getQueryParameter("error_description") != null
+        ? callback.getQueryParameter("error_description")
+        : callback.getQueryParameter("error") == null ? "" : callback.getQueryParameter("error")
+    );
+    String dispatch =
+      "window.__ISO_PRO_NATIVE_AUTH_CALLBACK__ ? window.__ISO_PRO_NATIVE_AUTH_CALLBACK__(" + code + "," + providerError + ") : false;";
+    // Wait until Android has resumed the activity and WebView before dispatching
+    // into the page; some browser handoffs deliver onNewIntent while it is paused.
+    webView.postDelayed(() -> webView.evaluateJavascript(dispatch, null), 500);
   }
 
   /**
