@@ -9,7 +9,9 @@ export async function GET(req: Request) {
   const origin = process.env.NEXT_PUBLIC_APP_URL || url.origin;
   const svc = createServiceRoleSupabase();
   if (!svc) return NextResponse.json({ error: "Server storage is not configured" }, { status: 500 });
-  const redirect = (result: string) => NextResponse.redirect(`${origin}/api/archive/google/complete?result=${result}&tenant=${encodeURIComponent(state.tenantId)}`);
+  const redirect = (result: string) => state.native
+    ? NextResponse.redirect(`com.isogrid.app://drive/callback?result=${encodeURIComponent(result)}`)
+    : NextResponse.redirect(`${origin}/api/archive/google/complete?result=${result}&tenant=${encodeURIComponent(state.tenantId)}`);
   const oauthError = url.searchParams.get("error");
   if (oauthError) return redirect("denied");
   const code = url.searchParams.get("code");

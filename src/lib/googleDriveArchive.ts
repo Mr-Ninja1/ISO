@@ -64,7 +64,7 @@ export async function exchangeGoogleCode(code: string) {
   return { refreshToken: data.refresh_token, email: user.email || null };
 }
 
-export function signOAuthState(payload: { tenantId: string; userId: string }) {
+export function signOAuthState(payload: { tenantId: string; userId: string; native?: boolean }) {
   const secret = process.env.GOOGLE_DRIVE_STATE_SECRET || process.env.CRON_SECRET;
   if (!secret) throw new Error("GOOGLE_DRIVE_STATE_SECRET is not configured");
   const body = Buffer.from(JSON.stringify({ ...payload, issuedAt: Date.now() })).toString("base64url");
@@ -81,7 +81,7 @@ export function verifyOAuthState(value: string) {
   try { actual = Buffer.from(signature, "base64url"); } catch { return null; }
   if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) return null;
   try {
-    const parsed = JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as { tenantId: string; userId: string; issuedAt: number };
+    const parsed = JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as { tenantId: string; userId: string; issuedAt: number; native?: boolean };
     if (Date.now() - parsed.issuedAt > 10 * 60_000 || !parsed.tenantId || !parsed.userId) return null;
     return parsed;
   } catch { return null; }
