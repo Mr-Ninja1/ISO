@@ -102,7 +102,7 @@ export function isDraftPayloadDirty(
           const current = currentRow[col.id];
           const baseline = baselineRow[col.id];
           if (col.type === "checkbox") {
-            if (Boolean(current) !== Boolean(baseline)) return true;
+            if (current !== baseline) return true;
             continue;
           }
           if (valuesDiffer(current, baseline) && isMeaningfulValue(current)) return true;

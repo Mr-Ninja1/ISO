@@ -84,7 +84,9 @@ function fieldToZod(field: FieldDef | SimpleFieldDef) {
         : z.preprocess(photoValueFromInput, optionalInner);
     }
     case "checkbox": {
-      const inner = z.boolean();
+      // Grid checkboxes support the legacy boolean value as well as the newer
+      // explicit mark states. Keep existing drafts/submissions valid.
+      const inner = z.union([z.boolean(), z.enum(["check", "cross", "true", "on"])]);
       return field.required ? inner : inner.optional();
     }
     case "yesno": {
