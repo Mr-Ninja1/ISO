@@ -1,4 +1,5 @@
 import { isCapacitorNativeApp } from "@/lib/capacitor/runtime";
+import { App } from "@capacitor/app";
 
 /** OTA manifest hosted at platform_settings.live_update_bundle_url (HTTPS JSON). */
 export type OtaManifest = {
@@ -73,6 +74,21 @@ export function parseNativeBuild(): number {
   if (!raw) return 0;
   const n = parseInt(String(raw).replace(/\D/g, ""), 10);
   return Number.isFinite(n) ? n : 0;
+}
+
+/** Prefer the installed APK's actual versionCode over the JS build-time fallback.
+ * OTA bundles are compiled separately and cannot reliably know which APK runs them.
+ */
+export async function getInstalledNativeBuild(): Promise<number> {
+  if (typeof window === "undefined" || !isCapacitorNativeApp()) return parseNativeBuild();
+  try {
+    const info = await App.getInfo();
+    const actualBuild = Number.parseInt(String(info.build || "").replace(/\D/g, ""), 10);
+    if (Number.isFinite(actualBuild) && actualBuild > 0) return actualBuild;
+  } catch {
+    // Fall back to the native build baked into the embedded web assets.
+  }
+  return parseNativeBuild();
 }
 
 export function readActivatedBundleId(): string | null {

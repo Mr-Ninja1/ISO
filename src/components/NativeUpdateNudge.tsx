@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { NotificationModal } from "@/components/NotificationModal";
 import { isCapacitorNativeApp } from "@/lib/capacitor/runtime";
-import { parseNativeBuild } from "@/lib/capacitor/liveUpdateClient";
+import { getInstalledNativeBuild } from "@/lib/capacitor/liveUpdateClient";
 import { apiUrl } from "@/lib/client/apiBase";
 
 /**
@@ -13,7 +13,7 @@ import { apiUrl } from "@/lib/client/apiBase";
 export function NativeUpdateNudge() {
   const [open, setOpen] = useState(false);
   const [minRequired, setMinRequired] = useState<number | null>(null);
-  const currentBuild = useMemo(() => parseNativeBuild(), []);
+  const [currentBuild, setCurrentBuild] = useState(0);
 
   useEffect(() => {
     if (!isCapacitorNativeApp()) return;
@@ -23,11 +23,15 @@ export function NativeUpdateNudge() {
 
     async function check() {
       try {
+        const installedBuild = await getInstalledNativeBuild();
+        if (cancelled) return;
+        setCurrentBuild(installedBuild);
+        if (!installedBuild) return;
         const res = await fetch(apiUrl("/api/platform/client-config"), { cache: "no-store" });
         const json = (await res.json().catch(() => ({}))) as { minNativeBuild?: number | null };
         if (cancelled) return;
         const min = typeof json.minNativeBuild === "number" && Number.isFinite(json.minNativeBuild) ? json.minNativeBuild : null;
-        if (min == null || min <= currentBuild) return;
+        if (min == null || min <= installedBuild) return;
 
         try {
           if (localStorage.getItem(`iso-native-build-dismissed:v1:${min}`) === "1") return;
@@ -48,7 +52,7 @@ export function NativeUpdateNudge() {
       cancelled = true;
       window.clearInterval(t);
     };
-  }, [currentBuild]);
+  }, []);
 
   if (!currentBuild) return null;
 

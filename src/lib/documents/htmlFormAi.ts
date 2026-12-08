@@ -26,6 +26,8 @@ Keep all printed text lines and sections in order. The printedText array is a ch
 
 const REPAIR_PROMPT = `Correct the supplied editable form schema using the source document, any schema validation issues, structural normalization notes, and the list of printed text lines that were omitted. Return JSON only as {"htmlForm":{...}} using the same schema. Fix every listed schema issue and structural note. Treat header.layout as a title-area rendering hint, not a layout restriction: use panel for a distinct boxed header, plain for a simple unboxed title, and none when neither preset matches or top content belongs in the form body. When using none, represent unusual top arrangements with normal sections, field grids, spans, tables, or split sections in their printed order; do not flatten or stack them to fit a preset. For plain, include any top metadata outside the title area in the first body section at its printed position. Never force a boxed header onto a plain form. Visually inspect the source colors and preserve them in theme.primary and theme.border; never replace a visible red, green, gray, or other source color with blue. Do not invent a brand or styling palette. If no non-black color is clearly visible in the source, use black (#000000). Never omit a printed parent table heading: when repeated child labels sit below parent headings, preserve the parent groups as colspan headerGroups and keep the child columns below them; do not flatten the parent headings away. Preserve source cell boundaries exactly: use one choice column only when multiple alternatives are visibly inside the same body cell; keep separate columns when the source draws separate cells or headers, regardless of the alternatives' wording. For repeated measurement groups such as Reading/Time, preserve each child column under its printed parent colspan. Keep the header identity, centered title, and document metadata in separate panels when the source uses that arrangement. Keep sign-off role headings in separate columns with their own fields below. Preserve all existing correct fields, values, types, and layout. Never invent headings or captions; only add text that is visible in the source.`;
 
+const PATCH_PROMPT = `Repair only the listed omissions in this already-valid form schema. Return JSON only as {"operations":[{"op":"add"|"replace","path":"/JSON/pointer","value":...}]}. Use RFC 6902 add/replace semantics. Do not return a replacement schema. Keep existing correct content and layout unchanged; add each visibly printed omitted line exactly once at its source position, using the ordered printed-text inventory and schema outline to locate it. The inventory was read from the source in the initial pass; you do not receive the source image again. Choose the smallest edits: update an existing label or metadata value when appropriate, otherwise add a static paragraph/field cell or printed table row label/header at the correct location. Never turn printed instructions, fixed labels, or fixed table text into fillable inputs. Do not invent text or use the upload filename. Only target paths inside meta, header, theme, or a page's sections/blocks. The resulting schema will be validated; if an edit cannot be represented safely, return no operation for that line.`;
+
 function normalizedWords(value: string): string[] {
   return value.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().match(/[a-z0-9]+/g) || [];
 }
@@ -47,6 +49,80 @@ function missingPrintedLines(printedText: unknown, htmlForm: unknown): string[] 
       const missingCount = words.filter((word) => !outputWords.has(word)).length;
       return missingCount > 0 && missingCount / words.length >= 0.3;
     });
+}
+
+type SchemaPatchOperation = { op: "add" | "replace"; path: string; value: unknown };
+
+function applySchemaPatch(input: unknown, operations: unknown): unknown {
+  if (!Array.isArray(operations) || operations.length > 30) throw new Error("Repair patch must contain at most 30 operations.");
+  const document = JSON.parse(JSON.stringify(input)) as unknown;
+  for (const rawOperation of operations) {
+    if (!rawOperation || typeof rawOperation !== "object" || Array.isArray(rawOperation)) throw new Error("Invalid repair operation.");
+    const operation = rawOperation as Partial<SchemaPatchOperation>;
+    if ((operation.op !== "add" && operation.op !== "replace") || typeof operation.path !== "string" || !Object.prototype.hasOwnProperty.call(rawOperation, "value")) throw new Error("Repair operations must be add/replace with a value.");
+    if (!operation.path.startsWith("/") || operation.path.length > 500) throw new Error("Invalid repair path.");
+    const parts = operation.path.slice(1).split("/").map((part) => part.replace(/~1/g, "/").replace(/~0/g, "~"));
+    if (parts.some((part) => !part || part === "__proto__" || part === "prototype" || part === "constructor")) throw new Error("Unsafe repair path.");
+    const [root, ...rest] = parts;
+    if (!rest.length || !["meta", "header", "theme", "pages"].includes(root!)) throw new Error("Repair path is outside editable form content.");
+    if (root === "pages" && (rest.length < 3 || rest[1] !== "sections" || (rest.length > 3 && rest[3] !== "blocks"))) throw new Error("Repair path must target page sections or blocks.");
+    let parent: unknown = document;
+    for (const part of parts.slice(0, -1)) {
+      if (Array.isArray(parent)) {
+        if (!/^(0|[1-9]\d*)$/.test(part) || Number(part) >= parent.length) throw new Error("Repair path index does not exist.");
+        parent = parent[Number(part)];
+      } else if (parent && typeof parent === "object" && Object.prototype.hasOwnProperty.call(parent, part)) {
+        parent = (parent as Record<string, unknown>)[part];
+      } else throw new Error("Repair path does not exist.");
+    }
+    const leaf = parts.at(-1)!;
+    if (Array.isArray(parent)) {
+      if (operation.op === "add" && leaf === "-") parent.push(operation.value);
+      else if (/^(0|[1-9]\d*)$/.test(leaf)) {
+        const index = Number(leaf);
+        if (operation.op === "add" && index <= parent.length) parent.splice(index, 0, operation.value);
+        else if (operation.op === "replace" && index < parent.length && (!parent[index] || typeof parent[index] !== "object")) parent[index] = operation.value;
+        else throw new Error("Repair array index is out of range.");
+      } else throw new Error("Invalid repair array index.");
+    } else if (parent && typeof parent === "object") {
+      const record = parent as Record<string, unknown>;
+      if (operation.op === "replace" && !Object.prototype.hasOwnProperty.call(record, leaf)) throw new Error("Repair replace target does not exist.");
+      if (operation.op === "replace" && record[leaf] !== null && typeof record[leaf] === "object") throw new Error("Repair patches cannot replace whole schema objects or arrays.");
+      record[leaf] = operation.value;
+    } else throw new Error("Repair path parent is not editable.");
+  }
+  return document;
+}
+
+function schemaPatchOutline(form: HtmlFormDocument): unknown {
+  return {
+    meta: form.meta,
+    header: form.header,
+    theme: form.theme,
+    pages: form.pages.map((page, pageIndex) => ({
+      sections: page.sections.map((section, sectionIndex) => ({
+        path: `/pages/${pageIndex}/sections/${sectionIndex}`,
+        id: section.id,
+        title: section.title,
+        split: section.split,
+        blocks: section.blocks.map((block, blockIndex) => {
+          const path = `/pages/${pageIndex}/sections/${sectionIndex}/blocks/${blockIndex}`;
+          if (block.type === "fields") return {
+            path, type: block.type, columns: block.columns,
+            rows: block.rows.map((row, rowIndex) => row.map((item, itemIndex) => ({
+              path: `${path}/rows/${rowIndex}/${itemIndex}`,
+              ...item,
+            }))),
+          };
+          if (block.type === "matrix") return { path, ...block };
+          if (block.type === "choices" || block.type === "textarea") return { path, ...block };
+          if (block.type === "table") return { path, ...block };
+          if (block.type === "signatures") return { path, ...block };
+          return { path, ...block };
+        }),
+      })),
+    })),
+  };
 }
 
 function inferSourceMetadata(printedText: unknown): Record<string, string> {
@@ -339,6 +415,37 @@ export async function generateHtmlFormFromDocument(file: File): Promise<{ htmlFo
   }
   const missing = firstForm ? missingPrintedLines(parsed.printedText, firstForm) : [];
   if (firstForm && !missing.length && !normalized.notes.length) return { htmlForm: firstForm, reviewNotes: [] };
+
+  if (firstForm) {
+    try {
+      const patchRaw = await geminiGenerateContent({
+        systemInstruction: PATCH_PROMPT,
+        parts: [
+          { text: `Make small targeted edits to this valid form schema. Do not replace it. Preserve every correct field, value, type, position, table boundary, and style. Use the schema outline paths in your operations; paths refer to the full schema, not to this outline.\n\nCompact schema outline:\n${JSON.stringify(schemaPatchOutline(firstForm))}\n\nPrinted-text inventory in source order:\n${JSON.stringify(parsed.printedText)}\n\nPrinted lines missing from the schema:\n${missing.map((line) => `- ${line}`).join("\n") || "- None detected"}\n\nStructural notes to address if representable with small edits:\n${normalized.notes.map((note) => `- ${note}`).join("\n") || "- None"}` },
+        ],
+        json: true,
+        thinkingLevel: "low",
+        temperature: 0.1,
+      });
+      const patchResult = parseJson(patchRaw) as { operations?: unknown };
+      const patchedCandidate = applySchemaPatch(firstForm, patchResult?.operations);
+      const patchedForm = validateHtmlFormDocument(patchedCandidate);
+      const remaining = missingPrintedLines(parsed.printedText, patchedForm);
+      return {
+        htmlForm: patchedForm,
+        reviewNotes: [...normalized.notes, ...(remaining.length ? [`Check that these printed labels are present: ${remaining.slice(0, 6).join("; ")}`] : [])],
+      };
+    } catch (patchError) {
+      console.warn("[Document Form AI] Targeted repair patch failed", {
+        name: patchError instanceof Error ? patchError.name : "UnknownError",
+        detail: patchError instanceof Error ? patchError.message : "Unknown patch error",
+      });
+      return {
+        htmlForm: firstForm,
+        reviewNotes: [...normalized.notes, ...(missing.length ? [`Some printed labels may be missing: ${missing.slice(0, 6).join("; ")}`] : [])],
+      };
+    }
+  }
 
   try {
     const repairedRaw = await geminiGenerateContent({

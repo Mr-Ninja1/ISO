@@ -892,6 +892,55 @@ export function FormRenderer({ tenantSlug, tenantName, tenantLogoUrl, templateId
     }
   }
 
+  function onInvalidSubmit(errors: FieldErrors<FormValues>) {
+    const labels = new Map<string, string>();
+    const addFieldLabels = (field: { id: string; label: string }) => labels.set(field.id, field.label);
+    for (const section of sections) {
+      if (section.type === "fields") section.fields.forEach(addFieldLabels);
+      else if (section.type === "grid") section.columns.forEach(addFieldLabels);
+    }
+
+    const invalidPaths: string[][] = [];
+    const visit = (node: unknown, path: string[]) => {
+      if (!node || typeof node !== "object" || Array.isArray(node)) return;
+      const record = node as Record<string, unknown>;
+      if (typeof record.message === "string") {
+        invalidPaths.push(path);
+        return;
+      }
+      for (const [key, value] of Object.entries(record)) {
+        if (key === "ref" || key === "types") continue;
+        visit(value, [...path, key]);
+      }
+    };
+    visit(errors, []);
+
+    const invalidLabels = [...new Set(invalidPaths
+      .map((path) => [...path].reverse().find((part) => labels.has(part)))
+      .filter((id): id is string => Boolean(id))
+      .map((id) => labels.get(id)!))];
+    const firstFieldId = invalidPaths
+      .flatMap((path) => [...path].reverse())
+      .find((part) => labels.has(part));
+    if (firstFieldId) {
+      window.setTimeout(() => {
+        const firstInvalid = document.getElementById(firstFieldId);
+        firstInvalid?.scrollIntoView({ behavior: "smooth", block: "center" });
+        firstInvalid?.focus({ preventScroll: true });
+      }, 0);
+    }
+
+    const visibleLabels = invalidLabels.slice(0, 4);
+    const moreCount = invalidLabels.length - visibleLabels.length;
+    setNotification({
+      title: "Check required fields",
+      message: visibleLabels.length
+        ? `This form has ${invalidPaths.length} field${invalidPaths.length === 1 ? "" : "s"} to fix: ${visibleLabels.join(", ")}${moreCount > 0 ? `, and ${moreCount} more` : ""}.`
+        : `This form has ${invalidPaths.length} field${invalidPaths.length === 1 ? "" : "s"} to fix. Review the highlighted fields and try again.`,
+      tone: "warning",
+    });
+  }
+
   async function onSaveDraft() {
     setIsSavingDraft(true);
     if (localDraftWriteTimerRef.current !== null) {
@@ -917,7 +966,7 @@ export function FormRenderer({ tenantSlug, tenantName, tenantLogoUrl, templateId
 
   return (
     <form
-      onSubmit={form.handleSubmit(onSubmit)}
+      onSubmit={form.handleSubmit(onSubmit, onInvalidSubmit)}
       className="mx-auto flex w-full max-w-5xl flex-col gap-6 rounded-xl border border-foreground/20 bg-background p-4 shadow-sm sm:p-6"
     >
       {isLoadingDraft ? (
@@ -955,6 +1004,39 @@ export function FormRenderer({ tenantSlug, tenantName, tenantLogoUrl, templateId
           </div>
         </div>
       ) : null}
+
+      <div className="sticky top-2 z-30 -mx-2 rounded-xl border border-foreground/15 bg-background/95 p-2 shadow-sm backdrop-blur">
+        <div className="flex items-center gap-2">
+          <div className="mr-auto hidden min-w-0 text-xs text-foreground/60 sm:block">
+            {draftSaveError
+              ? "Draft could not be saved"
+              : isSavingDraft || isAutoSaving
+              ? "Saving draft..."
+              : lastTemplateSeedSavedAt
+              ? `Prepared text saved ${new Date(lastTemplateSeedSavedAt).toLocaleTimeString()}`
+              : lastAutoSavedAt
+                ? `Draft saved ${new Date(lastAutoSavedAt).toLocaleTimeString()}`
+                : "Draft saves on this device"}
+          </div>
+          <button
+            type="button"
+            onClick={onSaveDraft}
+            className="h-11 min-w-0 flex-1 rounded-md border border-foreground/20 bg-background px-3 text-sm text-foreground disabled:opacity-50 sm:h-10 sm:flex-none sm:px-4"
+            disabled={isSavingDraft || form.formState.isSubmitting}
+          >
+            {isSavingDraft ? "Saving..." : "Save draft"}
+          </button>
+          <button
+            type="submit"
+            className="inline-flex h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-md bg-foreground px-3 text-sm text-background disabled:opacity-50 sm:h-10 sm:flex-none sm:px-4"
+            disabled={isSavingDraft || form.formState.isSubmitting}
+          >
+            {form.formState.isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+            {form.formState.isSubmitting ? "Submitting..." : "Submit form"}
+          </button>
+        </div>
+        {draftSaveError ? <p className="mt-1 text-xs text-red-700 sm:hidden">Draft could not be saved on this device.</p> : null}
+      </div>
 
       {visibleSections.map((section, idx) => {
         if (section.type === "fields") {
@@ -1015,38 +1097,6 @@ export function FormRenderer({ tenantSlug, tenantName, tenantLogoUrl, templateId
         correctiveAction={correctiveAction}
         onCorrectiveActionChange={setCorrectiveAction}
       />
-
-      <div className="sticky bottom-2 z-20 -mx-2 rounded-xl border border-foreground/15 bg-background/95 p-2 shadow-sm backdrop-blur sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0 sm:shadow-none">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-end sm:gap-2">
-        <div className="mr-auto text-xs text-foreground/60">
-          {draftSaveError
-            ? "Draft could not be saved on this device — keep this form open and try again"
-            : isSavingDraft || isAutoSaving
-            ? "Saving draft on this device..."
-            : lastTemplateSeedSavedAt
-            ? `Prepared text saved on form ${new Date(lastTemplateSeedSavedAt).toLocaleTimeString()}`
-            : lastAutoSavedAt
-              ? `Draft saved on device ${new Date(lastAutoSavedAt).toLocaleTimeString()}`
-              : "Draft saves on this device"}
-        </div>
-        <button
-          type="button"
-          onClick={onSaveDraft}
-          className="h-11 w-full rounded-md border border-foreground/20 bg-background px-4 text-foreground disabled:opacity-50 sm:h-12 sm:w-auto"
-          disabled={isSavingDraft || form.formState.isSubmitting}
-        >
-          {isSavingDraft ? "Saving draft..." : "Save draft"}
-        </button>
-        <button
-          type="submit"
-          className="h-11 w-full rounded-md bg-foreground px-4 text-background disabled:opacity-50 sm:h-12 sm:w-auto inline-flex items-center justify-center gap-2"
-          disabled={isSavingDraft || form.formState.isSubmitting}
-        >
-          {form.formState.isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-          {form.formState.isSubmitting ? "Submitting..." : "Submit"}
-        </button>
-      </div>
-      </div>
 
       <NotificationModal
         open={Boolean(notification)}

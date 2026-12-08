@@ -1,9 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Download, Loader2, Smartphone } from "lucide-react";
 import { isCapacitorNativeApp } from "@/lib/capacitor/runtime";
-import { parseNativeBuild } from "@/lib/capacitor/liveUpdateClient";
+import { getInstalledNativeBuild } from "@/lib/capacitor/liveUpdateClient";
 import { apiUrl } from "@/lib/client/apiBase";
 
 type ClientConfig = {
@@ -18,20 +18,26 @@ const ENV_APK_URL = (process.env.NEXT_PUBLIC_ANDROID_APK_URL || "").trim();
  * Native (Capacitor) only; website users are unaffected.
  */
 export function NativeUpdateGate() {
-  const currentBuild = useMemo(() => parseNativeBuild(), []);
+  const [currentBuild, setCurrentBuild] = useState(0);
   const [loading, setLoading] = useState(true);
   const [blocked, setBlocked] = useState(false);
   const [minRequired, setMinRequired] = useState<number | null>(null);
   const [apkUrl, setApkUrl] = useState("");
 
   const check = useCallback(async () => {
-    if (!isCapacitorNativeApp() || !currentBuild) {
+    if (!isCapacitorNativeApp()) {
       setBlocked(false);
       setLoading(false);
       return;
     }
 
     try {
+      const installedBuild = await getInstalledNativeBuild();
+      setCurrentBuild(installedBuild);
+      if (!installedBuild) {
+        setBlocked(false);
+        return;
+      }
       const res = await fetch(apiUrl(`/api/platform/client-config?_=${Date.now()}`), { cache: "no-store" });
       const json = (await res.json().catch(() => ({}))) as ClientConfig;
       const min =
@@ -43,7 +49,7 @@ export function NativeUpdateGate() {
       setMinRequired(min);
       setApkUrl(url);
 
-      if (min != null && currentBuild < min) {
+      if (min != null && installedBuild < min) {
         setBlocked(true);
       } else {
         setBlocked(false);
@@ -53,7 +59,7 @@ export function NativeUpdateGate() {
     } finally {
       setLoading(false);
     }
-  }, [currentBuild]);
+  }, []);
 
   useEffect(() => {
     void check();

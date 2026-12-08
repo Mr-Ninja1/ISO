@@ -10,10 +10,10 @@ import {
   clearActivatedBundleId,
   clearPendingOtaBundle,
   evaluateOtaManifest,
+  getInstalledNativeBuild,
   isRolledBackOtaBundle,
   isEmbeddedBundleNewerThanManifest,
   OTA_CHANNEL_ENV,
-  parseNativeBuild,
   parseOtaManifest,
   readActivatedBundleId,
   readEmbeddedWebBundleId,
@@ -238,8 +238,8 @@ export async function checkForOtaUpdate(options?: { skipDownload?: boolean }): P
   if (manualCheckInFlight) return manualCheckInFlight;
 
   manualCheckInFlight = (async () => {
-    const currentNativeBuild = parseNativeBuild();
     try {
+      const currentNativeBuild = await getInstalledNativeBuild();
       let configRes: Response;
       try {
         configRes = await fetchOta(apiUrl("/api/platform/client-config"), { cache: "no-store" });

@@ -4,7 +4,7 @@ import { isCapacitorNativeApp } from "@/lib/capacitor/runtime";
 import {
   clearPendingOtaBundle,
   OTA_ACTIVATED_BUNDLE_KEY,
-  parseNativeBuild,
+  getInstalledNativeBuild,
   readActivatedBundleId,
   readEmbeddedWebBundleId,
   writeActivatedBundleId,
@@ -39,7 +39,7 @@ async function clearStaleOtaState(): Promise<void> {
 async function resetOtaIfNativeBuildChanged(): Promise<void> {
   if (!isCapacitorNativeApp()) return;
 
-  const currentBuild = parseNativeBuild();
+  const currentBuild = await getInstalledNativeBuild();
   if (!currentBuild) return;
 
   let lastBuild = 0;
