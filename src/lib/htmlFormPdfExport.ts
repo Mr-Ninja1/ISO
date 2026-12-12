@@ -182,6 +182,7 @@ export async function generateHtmlFormVectorPdf(
   values: Record<string, unknown>,
   tableValues: HtmlTableValues,
   documentTitle = layout.meta.title,
+  photoEvidence: string[] = [],
 ): Promise<Blob> {
   const { PDFDocument, rgb } = await import("pdf-lib");
   const fontkitModule = await import("@pdf-lib/fontkit");
@@ -794,6 +795,55 @@ export async function generateHtmlFormVectorPdf(
   for (const schemaPage of layout.pages) {
     newPhysicalPage();
     await drawSections(schemaPage.sections);
+  }
+  currentPage = pdf.getPages()[pdf.getPageCount() - 1]!;
+  const evidence = photoEvidence.filter((photo) => typeof photo === "string" && photo.startsWith("data:image/"));
+  if (evidence.length) {
+    const headingHeight = mm(7.2);
+    const gap = mm(3);
+    const cardHeight = mm(88);
+    const imageInset = mm(2);
+    const imageHeight = cardHeight - mm(7);
+    if (ensureSpace(headingHeight + gap + cardHeight)) cursorTop = PAGE_MARGIN_Y;
+    drawSectionTitle(currentPage, "Photo evidence", contentX, contentWidth, cursorTop);
+    cursorTop += headingHeight + gap;
+
+    for (let index = 0; index < evidence.length; index += 2) {
+      if (cursorTop + cardHeight > contentBottom) {
+        newPhysicalPage();
+        drawSectionTitle(currentPage, "Photo evidence", contentX, contentWidth, cursorTop, true);
+        cursorTop += headingHeight + gap;
+      }
+      const count = Math.min(2, evidence.length - index);
+      const columnGap = mm(4);
+      const cardWidth = (contentWidth - columnGap) / 2;
+      for (let column = 0; column < count; column += 1) {
+        const photoIndex = index + column;
+        const cardX = contentX + column * (cardWidth + columnGap);
+        rect(currentPage, pageHeight, cardX, cursorTop, cardWidth, cardHeight, { border, borderWidth: 0.65 });
+        drawTextBox(currentPage, font, `Photo ${photoIndex + 1}`, cardX + imageInset, cursorTop + mm(1), cardWidth - imageInset * 2, mm(5), pageHeight, { size: 7, color: ink, bold: true, padding: 0.5 });
+        const decoded = textDataUrl(evidence[photoIndex]!);
+        if (!decoded) throw new Error(`Photo evidence ${photoIndex + 1} could not be added to the PDF.`);
+        let image = imageCache.get(evidence[photoIndex]!);
+        if (!image) {
+          image = decoded.mime === "image/png" ? await pdf.embedPng(decoded.bytes) : await pdf.embedJpg(decoded.bytes);
+          imageCache.set(evidence[photoIndex]!, image);
+        }
+        const imageX = cardX + imageInset;
+        const imageTop = cursorTop + mm(7);
+        const imageWidth = cardWidth - imageInset * 2;
+        const scale = Math.min(imageWidth / image.width, imageHeight / image.height);
+        const drawWidth = image.width * scale;
+        const drawHeight = image.height * scale;
+        currentPage.drawImage(image, {
+          x: imageX + (imageWidth - drawWidth) / 2,
+          y: pageHeight - imageTop - (imageHeight + drawHeight) / 2,
+          width: drawWidth,
+          height: drawHeight,
+        });
+      }
+      cursorTop += cardHeight + gap;
+    }
   }
   addFooterNumbers();
   const bytes = await pdf.save();
