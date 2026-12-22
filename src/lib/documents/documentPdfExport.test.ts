@@ -8,7 +8,12 @@ import type { DocumentTemplateV1 } from "@/types/documentForms";
 
 describe("stamped PDF export", () => {
   it("writes mapped values into the uploaded PDF without changing page count", async () => {
-    const source = new Uint8Array(await readFile(resolve(process.cwd(), "../QF-HSE-05_Incident_Report_BLANK.pdf")));
+    const { PDFDocument, StandardFonts } = await import("pdf-lib");
+    const sourceDocument = await PDFDocument.create();
+    const sourcePage = sourceDocument.addPage([595.28, 841.89]);
+    const sourceFont = await sourceDocument.embedFont(StandardFonts.Helvetica);
+    sourcePage.drawText("Incident Report", { x: 42, y: 790, size: 16, font: sourceFont });
+    const source = new Uint8Array(await sourceDocument.save());
     const fontBytes = new Uint8Array(await readFile(resolve(process.cwd(), "public/fonts/NotoSans-Regular.ttf")));
     const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
     const original = await pdfjs.getDocument({ data: source.slice() }).promise;
@@ -32,12 +37,13 @@ describe("stamped PDF export", () => {
       ],
       tables: [],
     };
-    const result = await stampDocumentPdf(template, source, { report_no: "TEST – Αθήνα", injury: true }, {}, { fontBytes });
+    const expectedText = "TEST \u2013 \u0391\u03b8\u03ae\u03bd\u03b1";
+    const result = await stampDocumentPdf(template, source, { report_no: expectedText, injury: true }, {}, { fontBytes });
     const stamped = await pdfjs.getDocument({ data: result.bytes.slice() }).promise;
     const text = await stamped.getPage(1).then((page) => page.getTextContent());
     const allText = text.items.map((item) => "str" in item ? item.str : "").join(" ");
     assert.equal(stamped.numPages, original.numPages);
-    assert.match(allText, /TEST – Αθήνα/);
+    assert.ok(allText.includes(expectedText));
     assert.deepEqual(result.warnings, []);
     await original.destroy();
     await stamped.destroy();
