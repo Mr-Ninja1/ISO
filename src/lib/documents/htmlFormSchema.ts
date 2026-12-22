@@ -117,7 +117,27 @@ const logoBadgeSchema = z.discriminatedUnion("kind", [
 const htmlFormSchema = z.object({
   version: z.literal(1),
   pageOrientation: z.enum(["portrait", "landscape"]).optional(),
-  header: z.object({ layout: z.enum(["panel", "plain", "none"]).optional(), logoBadge: logoBadgeSchema.optional() }).strict().optional(),
+  header: z.object({
+    layout: z.enum(["panel", "plain", "none", "custom"]).optional(),
+    logoBadge: logoBadgeSchema.optional(),
+    sections: z.array(z.object({
+      id: keySchema,
+      title: optionalLabel,
+      blocks: z.array(blockSchema).min(1).max(50),
+      split: z.object({ id: keySchema, columns: z.union([z.literal(2), z.literal(3)]), column: z.number().int().min(0).max(2), widths: z.array(z.number().int().min(15).max(85)).min(2).max(3) }).strict().optional(),
+    }).strict().superRefine((section, ctx) => {
+      if (section.split && (section.split.column >= section.split.columns || section.split.widths.length !== section.split.columns || section.split.widths.reduce((sum, width) => sum + width, 0) !== 100)) {
+        ctx.addIssue({ code: "custom", path: ["split"], message: "Split column index and widths must match its column count and total 100%." });
+      }
+    })).min(1).max(20).optional(),
+  }).strict().superRefine((header, ctx) => {
+    if (header.layout === "custom" && !header.sections?.length) {
+      ctx.addIssue({ code: "custom", path: ["sections"], message: "Custom headers require at least one section." });
+    }
+    if (header.layout !== "custom" && header.sections?.length) {
+      ctx.addIssue({ code: "custom", path: ["sections"], message: "Header sections are only valid with the custom layout." });
+    }
+  }).optional(),
   meta: z.object({
     title: requiredLabel("Untitled form"),
     subtitle: optionalLabel,

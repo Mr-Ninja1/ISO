@@ -28,7 +28,6 @@ import {
 import { navigateWithFeedback } from "@/lib/client/navigationLoading";
 import { fetchWorkspaceViaSupabase } from "@/lib/data/fetchWorkspaceViaSupabase";
 import { MY_FORMS_CATEGORY_FILTER } from "@/lib/workspacePayload";
-import { AddFormOptionsModal } from "@/components/AddFormOptionsModal";
 import { WorkspaceCreateFab } from "@/components/workspace/WorkspaceCreateFab";
 import { CreateFolderModal } from "@/components/workspace/CreateFolderModal";
 import { ConnectivityIndicator } from "@/components/ConnectivityIndicator";
@@ -715,7 +714,6 @@ function WorkspacePageInner() {
 
   const [workspaceTourOpen, setWorkspaceTourOpen] = useState(false);
 
-  const [addFormOpen, setAddFormOpen] = useState(false);
   const [createFolderOpen, setCreateFolderOpen] = useState(false);
 
   const [menuOpen, setMenuOpen] = useState(false);
@@ -940,7 +938,7 @@ function WorkspacePageInner() {
   function openFirstFormBuilderFromTour() {
     markWorkspaceTourSeen();
     setWorkspaceTourOpen(false);
-    setAddFormOpen(true);
+    handleUploadDocument(workspace?.selectedCategoryId ?? null);
   }
 
   function clearTenantLocalCache(options?: { showToast?: boolean }) {
@@ -1342,7 +1340,6 @@ function WorkspacePageInner() {
   function handleAddFromTemplates(selectedCategoryId: string | null) {
     if (!workspace) return;
     if (blockIfOffline("Template library")) return;
-    setAddFormOpen(false);
     markInteractiveNav();
     const navEpoch = ++outboundNavEpochRef.current;
     rememberWorkspaceViewPref("forms");
@@ -1362,7 +1359,6 @@ function WorkspacePageInner() {
   function handleUploadDocument(selectedCategoryId: string | null) {
     if (!workspace) return;
     if (blockIfOffline("Document upload")) return;
-    setAddFormOpen(false);
     markInteractiveNav();
     const navEpoch = ++outboundNavEpochRef.current;
     rememberWorkspaceViewPref("forms");
@@ -3299,7 +3295,7 @@ function WorkspacePageInner() {
                 <div className="mt-3 flex flex-col gap-2 sm:flex-row">
                   <button
                     type="button"
-                    onClick={() => setAddFormOpen(true)}
+                    onClick={() => handleUploadDocument(workspace?.selectedCategoryId ?? null)}
                     className="inline-flex h-10 items-center justify-center rounded-md bg-foreground px-4 text-background"
                   >
                     Create a form
@@ -3321,7 +3317,7 @@ function WorkspacePageInner() {
                 <div className="mt-4 flex flex-col gap-2 sm:flex-row">
                   <button
                     type="button"
-                    onClick={() => setAddFormOpen(true)}
+                    onClick={() => handleUploadDocument(workspace?.selectedCategoryId ?? null)}
                     className="inline-flex h-11 items-center justify-center gap-2 rounded-md bg-foreground px-4 text-background"
                   >
                     <Plus className="h-4 w-4" />
@@ -3492,22 +3488,11 @@ function WorkspacePageInner() {
         onCreateFirstForm={openFirstFormBuilderFromTour}
       />
 
-      {workspace ? (
-        <AddFormOptionsModal
-          open={addFormOpen}
-          onClose={() => setAddFormOpen(false)}
-          categories={workspace.categories}
-          defaultCategoryId={workspace.selectedCategoryId}
-          onAddFromTemplates={handleAddFromTemplates}
-          onUploadDocument={handleUploadDocument}
-        />
-      ) : null}
-
       {isFormsView ? (
         <WorkspaceCreateFab
           canCreateForm={canCreateForms}
           canCreateFolder={canManageCategories}
-          onAddForm={() => setAddFormOpen(true)}
+          onAddForm={() => handleUploadDocument(workspace?.selectedCategoryId ?? null)}
           onAddFolder={() => setCreateFolderOpen(true)}
         />
       ) : null}

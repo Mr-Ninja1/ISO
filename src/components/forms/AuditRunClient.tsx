@@ -6,6 +6,7 @@ import dynamic from "next/dynamic";
 import { Loader2 } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
 import { isDocumentTemplate } from "@/types/documentForms";
+import { isHtmlDocumentTemplate } from "@/types/htmlDocument";
 import {
   type AuditTemplatePayload,
   isAuditTemplateCacheFreshAsync,
@@ -25,6 +26,10 @@ const FormRenderer = dynamic(
 );
 const DocumentRenderer = dynamic(
   () => import("@/components/forms/DocumentRenderer").then((module) => module.DocumentRenderer),
+  { loading: () => <FormOpenPlaceholder /> }
+);
+const HtmlDocumentTemplateRunner = dynamic(
+  () => import("@/components/forms/HtmlDocumentTemplateRunner").then((module) => module.HtmlDocumentTemplateRunner),
   { loading: () => <FormOpenPlaceholder /> }
 );
 
@@ -255,6 +260,17 @@ export function AuditRunClient({
 
   const content = useMemo(() => {
     if (data) {
+      if (isHtmlDocumentTemplate(data.template.schema)) {
+        return (
+          <HtmlDocumentTemplateRunner
+            tenantSlug={activeTenantSlug}
+            templateId={data.template.id}
+            initialAuditId={auditId}
+            accessToken={accessToken}
+            schema={data.template.schema}
+          />
+        );
+      }
       if (isDocumentTemplate(data.template.schema)) {
         return (
           <DocumentRenderer
@@ -303,7 +319,7 @@ export function AuditRunClient({
   }, [loading, data, error, activeTenantSlug, auditId, accessToken, durableCacheChecked]);
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 pb-24 sm:pb-6">
+    <div className={`mx-auto flex w-full flex-col gap-4 pb-24 sm:pb-6 ${data && isHtmlDocumentTemplate(data.template.schema) ? "max-w-screen-2xl" : "max-w-5xl"}`}>
       <p className="text-sm text-[var(--hse-teal-mid)]">Complete the form and submit.</p>
       {content}
     </div>

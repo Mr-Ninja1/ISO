@@ -14,6 +14,8 @@ FROM node:20-alpine AS runner
 WORKDIR /app
 ENV NODE_ENV=production
 ENV PORT=3000
+ENV CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium
+RUN apk add --no-cache chromium nss freetype harfbuzz ca-certificates ttf-freefont
 
 COPY --from=builder /app/public ./public
 COPY --from=builder /app/.next/standalone ./

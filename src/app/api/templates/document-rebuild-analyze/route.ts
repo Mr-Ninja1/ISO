@@ -1,12 +1,11 @@
-import { createHash } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { isGeminiConfigured, getGeminiModelName } from "@/lib/ai/gemini";
 import { validateSourceDocument } from "@/lib/ai/sourceDocument";
 import { ensureTenantPlan, getAiQuotaStatus, recordAiUsage } from "@/lib/tenantPlan";
 import { authorizeDocumentRequest } from "@/lib/documents/documentRequestAuth";
 import { isDocumentImportEnabled } from "@/lib/documents/featureFlag";
-import { generateHtmlFormFromDocument } from "@/lib/documents/htmlFormAi";
-import { validateDocumentTemplate } from "@/lib/documents/documentSchema";
+import { generateRestrictedHtmlPrototype } from "@/lib/documents/htmlFormPrototype";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -18,83 +17,56 @@ export async function POST(req: Request) {
   try {
     const form = await req.formData();
     const tenantSlug = String(form.get("tenantSlug") || "").trim();
+    const userInstructions = String(form.get("prompt") || "").trim();
     const file = form.get("file");
     if (!tenantSlug || !(file instanceof File)) return NextResponse.json({ error: "Choose a document before continuing." }, { status: 400 });
+    if (userInstructions.length > 2000) return NextResponse.json({ error: "Keep your instructions under 2,000 characters." }, { status: 400 });
+
     const source = validateSourceDocument(file);
     if (!source.ok) return NextResponse.json({ error: source.error }, { status: 400 });
-    const sourceBytes = new Uint8Array(await file.arrayBuffer());
-    const header = sourceBytes.slice(0, 8);
+    const header = new Uint8Array(await file.slice(0, 8).arrayBuffer());
     const validSource = source.mimeType === "application/pdf"
       ? new TextDecoder().decode(header.slice(0, 5)) === "%PDF-"
       : source.mimeType === "image/jpeg"
         ? header[0] === 0xff && header[1] === 0xd8 && header[2] === 0xff
         : header[0] === 0x89 && header[1] === 0x50 && header[2] === 0x4e && header[3] === 0x47 && header[4] === 0x0d && header[5] === 0x0a && header[6] === 0x1a && header[7] === 0x0a;
     if (!validSource) return NextResponse.json({ error: "The uploaded file does not match its PDF or image type." }, { status: 400 });
-    const sha256 = createHash("sha256").update(sourceBytes).digest("hex");
 
     stage = "checking workspace access";
     const auth = await authorizeDocumentRequest(req, tenantSlug, "forms.create");
     if ("response" in auth) return auth.response;
-    const { data: existingTemplates } = await auth.supabase.from("form_templates").select("id,title,schema,updated_at,category_id").eq("tenant_id", auth.tenant.id);
-    const existing = (existingTemplates || []).find((row) => {
-      const schema = row.schema as { format?: unknown; mode?: unknown; source?: { sha256?: unknown } } | null;
-      return schema?.format === "document-v1" && schema.mode === "rebuild" && schema.source?.sha256 === sha256;
-    });
-    if (existing) return NextResponse.json({
-      reused: true,
-      templateId: existing.id,
-      title: existing.title,
-      schema: existing.schema,
-      updatedAt: existing.updated_at,
-      categoryId: existing.category_id,
-      tenant: { slug: auth.tenant.slug, name: auth.tenant.name, logoUrl: auth.tenant.logo_url },
-    });
     stage = "checking workspace plan";
     const plan = await ensureTenantPlan(auth.supabase, auth.tenant.id as string);
     const quota = await getAiQuotaStatus(auth.supabase, auth.tenant.id as string, plan);
     if (!quota.allowed) return NextResponse.json({ error: `AI form limit reached (${quota.used}/${quota.limit}).`, code: "AI_QUOTA_EXCEEDED", quota }, { status: 402 });
 
-    stage = "building the editable form from the document";
-    const { htmlForm, reviewNotes } = await generateHtmlFormFromDocument(file);
-    const pageSize = htmlForm.pageOrientation === "landscape"
-      ? { widthPt: 841.89, heightPt: 595.28 }
-      : { widthPt: 595.28, heightPt: 841.89 };
-    const pages = htmlForm.pages.map((_, index) => ({ page: index + 1, ...pageSize }));
-    const template = validateDocumentTemplate({
-      format: "document-v1",
-      version: 1,
-      title: htmlForm.meta.title,
-      mode: "rebuild",
-      htmlForm,
-      source: {
-        kind: source.mimeType === "application/pdf" ? "pdf" : "image",
-        mimeType: source.mimeType,
-        storageKey: "pending",
-        fileName: (file.name || "source-document").replace(/[<>]/g, "_").slice(0, 250),
-        sha256,
-        pages,
-      },
-      pages,
-      fields: [],
-      tables: [],
-    });
-
+    stage = "creating the document draft";
+    const document = await generateRestrictedHtmlPrototype(file, userInstructions);
     await recordAiUsage(auth.supabase, {
       tenantId: auth.tenant.id as string,
       userId: auth.user.id,
       usageKind: "form_ai_generate",
-      metadata: { phase: "document-html-rebuild", model: getGeminiModelName(), mimeType: source.mimeType, pageCount: pages.length },
+      metadata: { phase: "document-html-draft", model: getGeminiModelName(), mimeType: source.mimeType },
     });
-    return NextResponse.json({ template, reviewNotes, model: getGeminiModelName() });
+    return NextResponse.json({ document, model: getGeminiModelName() });
   } catch (error: unknown) {
-    const message = "We couldn't build the form from this document. Try a clearer PDF or photo.";
+    const detail = error instanceof Error ? error.message : "Unknown error";
+    const temporarilyUnavailable = /high demand|overloaded|service unavailable|temporarily unavailable|resource exhausted|too many requests|rate limit/i.test(detail);
+    const timedOut = /timed out|timeout|deadline exceeded|aborterror/i.test(detail);
+    const outputLimit = /max_tokens|output.token limit|response was truncated|too large for one pass/i.test(detail);
+    const unreadableSource = /could not read|unable to read|no readable text|text extraction failed|ocr failed|could not parse (?:the )?(?:pdf|document)/i.test(detail);
+    const reference = randomUUID().slice(0, 8).toUpperCase();
     console.error("/api/templates/document-rebuild-analyze POST failed", {
+      reference,
       stage,
       name: error instanceof Error ? error.name : "UnknownError",
-      message,
-      detail: error instanceof Error ? error.message : "Unknown error",
-      stack: error instanceof Error ? error.stack : undefined,
+      detail,
     });
-    return NextResponse.json({ error: message }, { status: 422 });
+    if (temporarilyUnavailable) return NextResponse.json({ error: "The AI service is temporarily unavailable or at its request limit. Please try again shortly.", code: "AI_TEMPORARILY_UNAVAILABLE", reference }, { status: 503 });
+    if (timedOut) return NextResponse.json({ error: `Document processing timed out. Please try again. Reference: ${reference}.`, code: "DOCUMENT_PROCESSING_TIMEOUT", reference }, { status: 504 });
+    if (outputLimit) return NextResponse.json({ error: `The AI response reached its output limit. Try a shorter document or split it into smaller parts. Reference: ${reference}.`, code: "DOCUMENT_OUTPUT_LIMIT", reference }, { status: 422 });
+    if (unreadableSource) return NextResponse.json({ error: `We couldn't read enough of this document. Try a clearer PDF or photo. Reference: ${reference}.`, code: "DOCUMENT_SOURCE_UNREADABLE", reference }, { status: 422 });
+    if (stage === "creating the document draft") return NextResponse.json({ error: `The file passed upload checks, but the AI couldn't finish creating a draft. Please retry. Reference: ${reference}.`, code: "DOCUMENT_DRAFT_GENERATION_FAILED", reference }, { status: 502 });
+    return NextResponse.json({ error: `We couldn't complete document processing. Please try again. Reference: ${reference}.`, code: "DOCUMENT_PROCESSING_FAILED", reference }, { status: 500 });
   }
 }

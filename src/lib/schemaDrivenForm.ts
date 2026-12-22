@@ -32,6 +32,40 @@ function photoValueFromInput(value: unknown) {
   return value;
 }
 
+function checkboxValueFromLegacyInput(value: unknown) {
+  if (value == null || value === "") return false;
+  if (typeof value === "boolean") return value;
+  if (typeof value === "number") return value !== 0;
+  if (typeof value === "string") {
+    const normalized = value.trim().toLowerCase();
+    if (["true", "1", "on", "yes", "checked", "check", "✓", "✔"].includes(normalized)) return normalized === "check" || normalized === "✓" || normalized === "✔" ? "check" : true;
+    if (["cross", "x", "✗", "✘"].includes(normalized)) return "cross";
+    if (["false", "0", "off", "no", "unchecked"].includes(normalized)) return false;
+    return value;
+  }
+  if (typeof value === "object" && !Array.isArray(value)) {
+    const record = value as Record<string, unknown>;
+    for (const key of ["mark", "state", "value"]) {
+      if (Object.prototype.hasOwnProperty.call(record, key)) return checkboxValueFromLegacyInput(record[key]);
+    }
+    for (const key of ["checked", "isChecked"]) {
+      if (typeof record[key] === "boolean") return record[key];
+    }
+  }
+  return value;
+}
+
+function yesNoValueFromLegacyInput(value: unknown) {
+  if (typeof value === "boolean") return value ? "yes" : "no";
+  if (typeof value === "number" && (value === 0 || value === 1)) return value === 1 ? "yes" : "no";
+  if (value == null || value === "") return undefined;
+  if (typeof value !== "string") return value;
+  const normalized = value.trim().toLowerCase();
+  if (["yes", "y", "true", "1"].includes(normalized)) return "yes";
+  if (["no", "n", "false", "0"].includes(normalized)) return "no";
+  return value;
+}
+
 function fieldToZod(field: FieldDef | SimpleFieldDef) {
   switch (field.type) {
     case "text": {
@@ -84,17 +118,15 @@ function fieldToZod(field: FieldDef | SimpleFieldDef) {
         : z.preprocess(photoValueFromInput, optionalInner);
     }
     case "checkbox": {
-      // Grid checkboxes support the legacy boolean value as well as the newer
-      // explicit mark states. Keep existing drafts/submissions valid.
       const inner = z.union([z.boolean(), z.enum(["check", "cross", "true", "on"])]);
-      return field.required ? inner : inner.optional();
+      return z.preprocess(checkboxValueFromLegacyInput, field.required ? inner : inner.optional());
     }
     case "yesno": {
       const requiredInner = z.enum(["yes", "no"]);
       const optionalInner = z.enum(["yes", "no"]).optional();
       return field.required
-        ? z.preprocess(emptyStringToUndefined, requiredInner)
-        : z.preprocess(emptyStringToUndefined, optionalInner);
+        ? z.preprocess(yesNoValueFromLegacyInput, requiredInner)
+        : z.preprocess(yesNoValueFromLegacyInput, optionalInner);
     }
     case "time": {
       const requiredInner = z.string().min(1, "Required");
@@ -218,6 +250,32 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function normalizeLegacyDraftValue(field: FieldDef | SimpleFieldDef, value: unknown): unknown {
+  if (field.type === "photo") {
+    if (Array.isArray(value)) return value.filter((item): item is string => typeof item === "string" && item.trim().length > 0);
+    if (typeof value === "string" && value.trim()) return [value];
+    return undefined;
+  }
+  if (field.type === "checkbox") {
+    const normalized = checkboxValueFromLegacyInput(value);
+    return typeof normalized === "boolean" || normalized === "check" || normalized === "cross" ? normalized : undefined;
+  }
+  if (field.type === "yesno") {
+    const normalized = yesNoValueFromLegacyInput(value);
+    return normalized === "yes" || normalized === "no" || normalized === "" ? normalized : undefined;
+  }
+  if (field.type === "dynamic-table" && Array.isArray(value)) {
+    return value.filter(isPlainObject).map((row) => Object.fromEntries(
+      Object.entries(row).filter(([, cell]) => typeof cell === "string" || typeof cell === "number" || typeof cell === "boolean"),
+    ));
+  }
+  if (field.type === "date" && value instanceof Date && Number.isFinite(value.getTime())) {
+    return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, "0")}-${String(value.getDate()).padStart(2, "0")}`;
+  }
+  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") return value;
+  return undefined;
+}
+
 /** Merge saved draft payload into schema defaults without surfacing raw objects in the UI. */
 export function mergeDraftValuesIntoDefaults(
   schema: FormSchemaV1,
@@ -231,14 +289,8 @@ export function mergeDraftValuesIntoDefaults(
       for (const field of section.fields.filter(isActiveField).filter(isInputField)) {
         const value = saved[field.id];
         if (value === undefined) continue;
-        if (field.type === "photo") {
-          if (Array.isArray(value)) next[field.id] = value;
-          else if (typeof value === "string" && value.trim()) next[field.id] = [value];
-          continue;
-        }
-        if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
-          next[field.id] = value;
-        }
+        const normalized = normalizeLegacyDraftValue(field, value);
+        if (normalized !== undefined) next[field.id] = normalized;
       }
       continue;
     }
@@ -262,13 +314,16 @@ export function mergeDraftValuesIntoDefaults(
         const mergedRow: Record<string, unknown> = { ...baseRow };
         for (const [colId, cell] of Object.entries(savedRow)) {
           const column = activeColumns.find((col) => col.id === colId);
+          if (!column) {
+            if (typeof cell === "string" || typeof cell === "number" || typeof cell === "boolean") mergedRow[colId] = cell;
+            continue;
+          }
           // Never let a draft wipe template-owned static text with an empty value.
           if (isStaticColumn(column) && (cell === "" || cell == null)) {
             continue;
           }
-          if (typeof cell === "string" || typeof cell === "number" || typeof cell === "boolean") {
-            mergedRow[colId] = cell;
-          }
+          const normalized = normalizeLegacyDraftValue(column, cell);
+          if (normalized !== undefined) mergedRow[colId] = normalized;
         }
         return mergedRow;
       });

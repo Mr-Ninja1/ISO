@@ -34,6 +34,7 @@ Model fallback skips unavailable models and switches models on service overload.
 ## Runtime notes
 
 - The app uses `next-pwa`, so the service worker and manifest are already wired.
+- The container installs Chromium for print-quality PDF export from generated HTML forms. Keep the Chromium package and `CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium` in the runtime image.
 - Closed corrective actions stay in the archive view instead of being deleted.
 - The build output is configured as `standalone`, which keeps the container image simpler for Azure.
 - **Important:** Azure must run `node server.js` from the **standalone bundle root** (with `public/` and `.next/static/` copied in). If only static HTML is deployed, every `/api/*` route (sign-in, saved forms, workspace) returns **404**.

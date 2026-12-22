@@ -73,6 +73,7 @@ const documentTemplateSchema = z.object({
     storageKey: z.string().min(1).max(512),
     fileName: safeText,
     sha256: z.string().regex(/^[a-f0-9]{64}$/i),
+    instructionHash: z.string().regex(/^[a-f0-9]{64}$/i).optional(),
     pages: z.array(pageSchema).min(1).max(100),
   }).strict().optional(),
   pages: z.array(pageSchema).min(1).max(100),

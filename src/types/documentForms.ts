@@ -28,6 +28,7 @@ export type DocumentSource = {
   storageKey: string;
   fileName: string;
   sha256: string;
+  instructionHash?: string;
   pages: DocumentPage[];
 };
 

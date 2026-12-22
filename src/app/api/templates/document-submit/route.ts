@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { authorizeDocumentRequest } from "@/lib/documents/documentRequestAuth";
 import { isDocumentTemplate } from "@/types/documentForms";
+import { isHtmlDocumentTemplate } from "@/types/htmlDocument";
 import { createServiceRoleSupabase } from "@/lib/supabase/serviceRole";
 
 export const runtime = "nodejs";
@@ -32,7 +33,7 @@ export async function POST(req: Request) {
     if ("response" in auth) return auth.response;
     const { data: template, error: templateError } = await auth.supabase.from("form_templates")
       .select("id,schema").eq("id", templateId).eq("tenant_id", auth.tenant.id).maybeSingle();
-    if (templateError || !template || !isDocumentTemplate(template.schema)) {
+    if (templateError || !template || (!isDocumentTemplate(template.schema) && !isHtmlDocumentTemplate(template.schema))) {
       return NextResponse.json({ error: "Document template not found." }, { status: 404 });
     }
 

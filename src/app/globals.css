@@ -1909,6 +1909,9 @@ body {
 }
 .html-form-header-with-identity { grid-template-columns: 28% minmax(0, 1fr) auto; }
 .html-form-header-plain { display: block; border: 0; }
+.html-form-header-custom { display: block; border: 0; }
+.html-form-header-custom > .html-form-section:first-child,
+.html-form-header-custom .html-form-split-column > .html-form-section:first-child { margin-top: 0; }
 .html-form-header-plain .html-form-brand { padding: 0 4px 2px; }
 .html-form-header-plain .html-form-doc-meta { display: none; }
 .html-form-header-identity { display: flex; min-width: 0; align-items: center; gap: 2mm; padding: 4px 6px; border-right: 1px solid var(--html-form-border, #94a3b8); }

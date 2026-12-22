@@ -98,6 +98,39 @@ export async function saveAndSubmitDocumentPdf(input: {
   }
 }
 
+/** Persist a completed PDF first and let the authenticated upload run in the background. */
+export async function queueDocumentPdfSubmission(input: {
+  tenantSlug: string;
+  templateId: string;
+  templateTitle: string;
+  filename: string;
+  blob: Blob;
+  accessToken: string;
+}) {
+  const row: DbPdfSubmissionRow = {
+    id: newSubmissionId(),
+    tenantSlug: input.tenantSlug,
+    templateId: input.templateId,
+    templateTitle: input.templateTitle,
+    filename: input.filename,
+    pdfBytes: await input.blob.arrayBuffer(),
+    createdAt: Date.now(),
+    pendingSync: true,
+  };
+  await dbPutPdfSubmission(row);
+  notifyPdfQueueChanged(input.tenantSlug);
+
+  if (input.accessToken && !isAppOffline()) {
+    void postPdfOnce(row, input.accessToken)
+      .then((serverId) => markPdfSynced(row, serverId))
+      .catch(async (error) => {
+        await dbPutPdfSubmission({ ...row, lastError: error instanceof Error ? error.message : "Sync will retry." });
+        notifyPdfQueueChanged(input.tenantSlug);
+      });
+  }
+  return { submissionId: row.id, synced: false };
+}
+
 export async function syncPendingDocumentPdfs(accessToken: string) {
   if (!accessToken || isAppOffline()) return { processed: 0, remaining: await dbCountPendingPdfSubmissions() };
   let processed = 0;

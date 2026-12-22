@@ -14,6 +14,7 @@ import {
   FORM_CLARIFICATION_ASSESS_PROMPT,
   FORM_ENGINE_JSON_EXAMPLE,
   FORM_ENGINE_SYSTEM_PROMPT,
+  FORM_PROMPT_CREATE_SYSTEM,
   FORM_REFINE_SYSTEM_PROMPT,
 } from "@/lib/ai/formEnginePrompt";
 import { applySmartLayout, listSmartLayoutActions } from "@/lib/ai/smartLayout";
@@ -1003,10 +1004,125 @@ export async function generateFormSchemaFromInput(
   return { schema, extraction };
 }
 
+export type PromptFormCreationResult =
+  | { status: "ready"; schema: FormSchemaV1; summary?: string; extraction?: AiExtractionSummary }
+  | Extract<AiAssessResult, { status: "needs_clarification" | "rejected" }>;
+
+/** Single model call for prompt creation: it either asks focused questions or returns the draft. */
+export async function createFormSchemaFromPrompt(input: GenerateFormSchemaInput): Promise<PromptFormCreationResult> {
+  const prompt = input.prompt?.trim() || "";
+  if (!prompt) throw new Error("Describe the form you need.");
+  if (prompt.length > 2000) throw new Error("Form description is too long (max 2000 characters).");
+  const text = await geminiGenerateContent({
+    systemInstruction: FORM_PROMPT_CREATE_SYSTEM,
+    parts: [{ text: [
+      `Form request:\n${prompt}`,
+      input.clarifications && Object.keys(input.clarifications).length
+        ? `User answers to your clarification questions:\n${Object.entries(input.clarifications).map(([key, value]) => `- ${key}: ${value}`).join("\n")}\nUse these answers and generate the form now.`
+        : "Assess the request. If a required detail is unclear, ask focused clarification questions; otherwise return the complete form schema now.",
+      `Schema example:\n${FORM_ENGINE_JSON_EXAMPLE}`,
+    ].join("\n\n") }],
+    json: true,
+    temperature: 0.15,
+    thinkingLevel: "low",
+  });
+  const parsed = parseJsonResponse(text);
+  const obj = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed as Record<string, unknown> : {};
+  const status = String(obj.status || "ready").toLowerCase();
+  if (status === "needs_clarification") {
+    const questions = sanitizeClarificationQuestions(obj.questions);
+    if (questions.length) return { status: "needs_clarification", summary: typeof obj.summary === "string" ? obj.summary : undefined, questions };
+  }
+  if (status === "rejected") return {
+    status: "rejected",
+    summary: typeof obj.summary === "string" && obj.summary.trim() ? obj.summary.trim() : "I need a little more detail before I can create this form.",
+    suggestion: typeof obj.suggestion === "string" ? obj.suggestion : undefined,
+  };
+  const rawSchema = obj.schema && typeof obj.schema === "object" ? obj.schema : parsed;
+  const schema = sanitizeAiFormSchema(rawSchema, "Generated form");
+  return { status: "ready", schema, summary: typeof obj.summary === "string" ? obj.summary : undefined, extraction: parseExtractionSummary(obj.extraction, schema) };
+}
+
 export type RefineFormSchemaInput = {
   schema: FormSchemaV1;
   instruction: string;
 };
+
+type SchemaEditOperation = { op: "add" | "replace" | "remove"; path: string; value?: unknown };
+
+function buildRefineOutline(schema: FormSchemaV1) {
+  const fieldOutline = (field: FieldDef) => ({
+    id: field.id,
+    type: field.type,
+    label: field.label,
+    required: field.required,
+    isActive: field.isActive,
+    ...(field.type === "text" ? { multiline: field.multiline, placeholder: field.placeholder, widthPx: field.widthPx } : {}),
+    ...(field.type === "number" || field.type === "temp" ? { min: field.min, max: field.max, unit: field.type === "temp" ? field.unit : undefined } : {}),
+    ...(field.type === "display" ? { content: field.content, variant: field.variant } : {}),
+    ...(field.type === "static" ? { readOnly: field.readOnly } : {}),
+    ...(field.type === "dynamic-table" ? { columns: field.columns } : {}),
+    ...("options" in field && field.options ? { options: field.options } : {}),
+  });
+  return {
+    version: schema.version,
+    title: schema.title,
+    meta: schema.meta,
+    sections: (schema.sections || []).map((section, index) => section.type === "fields"
+      ? { index, type: section.type, title: section.title, columns: section.columns, fields: section.fields.map(fieldOutline) }
+      : { index, type: section.type, id: section.id, title: section.title, rows: section.rows, columns: section.columns.map(fieldOutline) }),
+    legacyFields: schema.fields?.map(fieldOutline),
+  };
+}
+
+function applySchemaEditOperations(schema: FormSchemaV1, rawOperations: unknown): FormSchemaV1 {
+  if (!Array.isArray(rawOperations) || rawOperations.length > 30) throw new Error("The requested changes could not be applied safely.");
+  const next = structuredClone(schema) as unknown as Record<string, unknown>;
+  for (const raw of rawOperations) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("Invalid form edit operation.");
+    const operation = raw as Record<string, unknown>;
+    const op = operation.op;
+    const path = operation.path;
+    if ((op !== "add" && op !== "replace" && op !== "remove") || typeof path !== "string" || !path.startsWith("/") || path.length > 500) throw new Error("Invalid form edit operation.");
+    if (op !== "remove" && !Object.prototype.hasOwnProperty.call(operation, "value")) throw new Error("Form edit operation is missing its value.");
+    const parts = path.slice(1).split("/").map((part) => part.replace(/~1/g, "/").replace(/~0/g, "~"));
+    if (!parts.length || parts.some((part) => !part || part === "__proto__" || part === "constructor" || part === "prototype") || !["title", "meta", "fields", "sections"].includes(parts[0]!)) throw new Error("Invalid form edit path.");
+    let parent: unknown = next;
+    for (const part of parts.slice(0, -1)) {
+      if (Array.isArray(parent)) {
+        if (!/^(0|[1-9]\d*)$/.test(part) || Number(part) >= parent.length) throw new Error("Form edit path does not exist.");
+        parent = parent[Number(part)];
+      } else if (parent && typeof parent === "object" && Object.prototype.hasOwnProperty.call(parent, part)) {
+        parent = (parent as Record<string, unknown>)[part];
+      } else throw new Error("Form edit path does not exist.");
+    }
+    const leaf = parts.at(-1)!;
+    if (Array.isArray(parent)) {
+      if (op === "add" && leaf === "-") parent.push(operation.value);
+      else if (/^(0|[1-9]\d*)$/.test(leaf)) {
+        const index = Number(leaf);
+        if (op === "add") {
+          if (index > parent.length) throw new Error("Form edit index is out of range.");
+          parent.splice(index, 0, operation.value);
+        } else {
+          if (index >= parent.length) throw new Error("Form edit path does not exist.");
+          if (op === "remove") parent.splice(index, 1);
+          else parent[index] = operation.value;
+        }
+      } else throw new Error("Invalid form edit array path.");
+    } else if (parent && typeof parent === "object") {
+      const record = parent as Record<string, unknown>;
+      if (op === "remove") {
+        if (!Object.prototype.hasOwnProperty.call(record, leaf)) throw new Error("Form edit path does not exist.");
+        delete record[leaf];
+      } else {
+        if (op === "replace" && !Object.prototype.hasOwnProperty.call(record, leaf)) throw new Error("Form edit path does not exist.");
+        record[leaf] = operation.value;
+      }
+    } else throw new Error("Form edit path does not exist.");
+  }
+  return sanitizeAiFormSchema(next, schema.title || "Form");
+}
 
 export async function refineFormSchemaFromInput(
   input: RefineFormSchemaInput,
@@ -1019,12 +1135,12 @@ export async function refineFormSchemaFromInput(
   const textPrompt = [
     FORM_REFINE_SYSTEM_PROMPT,
     "",
-    "Current schema JSON:",
-    JSON.stringify(current),
+    "Compact current form outline (use indices and IDs from this outline in paths):",
+    JSON.stringify(buildRefineOutline(current)),
     "",
     `User instruction:\n${instruction}`,
     "",
-    "Respond with JSON only.",
+    "Return only targeted operations and a short summary. Respond with JSON only.",
   ].join("\n");
 
   const text = await geminiGenerateContent({
@@ -1039,10 +1155,7 @@ export async function refineFormSchemaFromInput(
     parsed && typeof parsed === "object" && !Array.isArray(parsed)
       ? (parsed as Record<string, unknown>)
       : {};
-  const schemaRaw = obj.schema && typeof obj.schema === "object" ? obj.schema : parsed;
-  const schema = sanitizeAiFormSchema(schemaRaw, current.title || "Form");
-  // Preserve title if the model dropped it.
-  if (!schema.title && current.title) schema.title = current.title;
+  const schema = applySchemaEditOperations(current, obj.operations);
   if (!schema.meta?.formType && current.meta?.formType) {
     schema.meta = { ...schema.meta, formType: current.meta.formType };
   }

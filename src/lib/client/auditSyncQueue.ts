@@ -269,7 +269,9 @@ async function finalizeSuccessfulSubmit(
     tenantName: tpl?.tenantName || item.tenantSlug,
     templateId: item.templateId,
     payload: payload as Record<string, unknown>,
-    schema: tpl?.schema || null,
+    // PDF-first document templates have their own report viewer. Keep structured
+    // audit snapshots limited to the legacy FormSchema shape.
+    schema: tpl?.schema && !("format" in tpl.schema) ? tpl.schema : null,
   });
   const savedAt = new Date().toISOString();
   const serverRow = {

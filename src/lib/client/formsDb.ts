@@ -2,6 +2,8 @@
 
 import Dexie, { type Table } from "dexie";
 import type { FormSchemaV1 } from "@/types/forms";
+import type { DocumentTemplateV1 } from "@/types/documentForms";
+import type { HtmlDocumentTemplateV1 } from "@/types/htmlDocument";
 import { readClientSubmissionId } from "@/lib/submissionMeta";
 
 export type DbTemplateRow = {
@@ -9,7 +11,7 @@ export type DbTemplateRow = {
   templateId: string;
   updatedAt: string;
   title: string;
-  schema: FormSchemaV1;
+  schema: FormSchemaV1 | DocumentTemplateV1 | HtmlDocumentTemplateV1;
   tenantName: string;
   tenantLogoUrl: string | null;
   cachedAt: number;

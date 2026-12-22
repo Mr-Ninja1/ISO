@@ -209,8 +209,8 @@ export async function generateHtmlFormVectorPdf(
   const contentX = PAGE_MARGIN_X;
   const contentWidth = pageWidth - PAGE_MARGIN_X * 2;
   const contentBottom = pageHeight - PAGE_MARGIN_Y;
-  const headerHeight = headerLayout === "plain" ? mm(17) : headerLayout === "none" ? 0 : mm(22);
-  const bodyStart = PAGE_MARGIN_Y + headerHeight + (headerLayout === "none" ? 0 : SECTION_GAP);
+  const headerHeight = headerLayout === "plain" ? mm(17) : headerLayout === "none" || headerLayout === "custom" ? 0 : mm(22);
+  const bodyStart = PAGE_MARGIN_Y + headerHeight + (headerLayout === "none" || headerLayout === "custom" ? 0 : SECTION_GAP);
   let currentPage: Page;
   let cursorTop = bodyStart;
   let physicalPageNumber = 0;
@@ -234,7 +234,7 @@ export async function generateHtmlFormVectorPdf(
   function drawPageHeader(page: Page, pageNumber: number) {
     const x = contentX;
     const top = PAGE_MARGIN_Y;
-    if (headerLayout === "none") return;
+    if (headerLayout === "none" || headerLayout === "custom") return;
     if (headerLayout === "plain") {
       const logo = layout.header?.logoBadge;
       if (logo) {
@@ -794,6 +794,7 @@ export async function generateHtmlFormVectorPdf(
 
   for (const schemaPage of layout.pages) {
     newPhysicalPage();
+    if (layout.header?.layout === "custom" && layout.header.sections?.length) await drawSections(layout.header.sections);
     await drawSections(schemaPage.sections);
   }
   currentPage = pdf.getPages()[pdf.getPageCount() - 1]!;

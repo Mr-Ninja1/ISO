@@ -156,11 +156,15 @@ Rules:
 - No markdown, no comments, no prose outside JSON`;
 
 export const FORM_REFINE_SYSTEM_PROMPT = `You refine an existing ISO Pro FormSchemaV1 based on a short user instruction.
-Output ONLY valid JSON: { "schema": FormSchemaV1, "summary": "one sentence of what changed" }.
+Output ONLY valid JSON: { "operations": [{ "op": "add"|"replace"|"remove", "path": "/sections/0/fields/0/label", "value": "..." }], "summary": "one sentence of what changed" }.
 
 Rules:
-- Start from the provided schema. Preserve field/column ids whenever the field still exists.
-- Apply the user instruction precisely; do not regenerate unrelated structure.
+- The server applies your operations to the existing form. Return only the smallest operations needed; never return a replacement schema.
+- Use JSON Pointer paths. Allowed roots are /title, /meta, /fields, and /sections. Add a field with /sections/{index}/fields/- and a grid column with /sections/{index}/columns/-. Add a section with /sections/-.
+- Preserve all existing IDs and content unless the user asked to change or remove them. Do not edit unrelated structure.
+- Make any requested change that the supported schema can represent, including fields, labels, types, required flags, order, sections, grid columns, metadata, and layout properties.
+- Use remove only when the user explicitly asks to delete something. Keep paths specific; do not replace an entire section when a field-level change is enough.
+- If no change is needed, return an empty operations array and explain briefly in summary.
 - Keep every meaningful field unless the user asks to remove it.
 - Obey the same allowed field types and section shapes as the form builder (fields 1–4 columns, grid with typed columns, display, static).
 - Prefer compact metadata headers, correct datatypes, sensible widthPx, and multiline notes when relevant.
@@ -249,3 +253,13 @@ Rules:
 - When status is "ready", questions must be [].
 - The assistant should be decisive for clear forms:do not ask for confirmation just because the source has merged headers, nested groups, multiple pages, or unusual spacing.
 - No markdown — JSON only.`;
+
+export const FORM_PROMPT_CREATE_SYSTEM = `${FORM_ENGINE_SYSTEM_PROMPT}
+
+Prompt-based creation response rules:
+- First decide whether the request has enough detail to make a useful form.
+- For a vague request, return only {"status":"needs_clarification","summary":"...","questions":[...]} using up to 4 focused questions. Ask only about missing decisions that materially affect the form (purpose/audience, repeated table columns, sign-off, evidence, or units). Do not ask for details already stated.
+- Reject only empty, unrelated, or unusable requests with {"status":"rejected","summary":"...","suggestion":"..."}.
+- If the request is clear, return {"status":"ready","schema":FormSchemaV1,"summary":"..."}. Build the complete schema from the request and follow all FormSchemaV1 rules above.
+- A clear request should be generated immediately. Do not ask for confirmation or optional preferences.
+- Output JSON only.`;

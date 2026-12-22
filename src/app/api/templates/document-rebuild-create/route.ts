@@ -54,8 +54,8 @@ export async function POST(req: Request) {
 
     const { data: existingTemplates } = await auth.supabase.from("form_templates").select("id,title,schema,updated_at,category_id").eq("tenant_id", auth.tenant.id);
     const existing = (existingTemplates || []).find((row) => {
-      const schema = row.schema as { format?: unknown; mode?: unknown; source?: { sha256?: unknown } } | null;
-      return schema?.format === "document-v1" && schema.mode === "rebuild" && schema.source?.sha256 === sha256;
+      const schema = row.schema as { format?: unknown; mode?: unknown; source?: { sha256?: unknown; instructionHash?: unknown } } | null;
+      return schema?.format === "document-v1" && schema.mode === "rebuild" && schema.source?.sha256 === sha256 && schema.source?.instructionHash === pending.source?.instructionHash;
     });
     if (existing) return NextResponse.json({
       templateId: existing.id,

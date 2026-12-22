@@ -15,6 +15,7 @@ dependencies {
     implementation project(':capacitor-push-notifications')
     implementation project(':capacitor-share')
     implementation project(':capawesome-capacitor-live-update')
+    implementation project(':capgo-capacitor-pdf-generator')
 
 }
 

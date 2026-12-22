@@ -313,7 +313,7 @@ export function HtmlFormView({
   const theme = documentLayout.theme;
   const pageOrientation = resolveHtmlFormOrientation(documentLayout);
   const logoBadge = documentLayout.header?.logoBadge;
-  const headerLayout = documentLayout.header?.layout || "panel";
+  const headerLayout = documentLayout.header?.layout || "plain";
   const hasDocumentMeta = Boolean(documentLayout.meta.documentNumber || documentLayout.meta.revision || documentLayout.meta.issueDate);
   const splitIdentityHeader = headerLayout === "panel" && Boolean(documentLayout.meta.organization && (logoBadge || hasDocumentMeta));
   const renderSection = (section: HtmlFormDocument["pages"][number]["sections"][number]) => <section className="html-form-section" key={section.id}>
@@ -355,7 +355,7 @@ export function HtmlFormView({
   };
   return <div ref={ref} className={`html-form-document ${className}`} style={{ "--html-form-primary": theme.primary, "--html-form-border": theme.border } as CSSProperties}>
     {documentLayout.pages.map((page, pageIndex) => <article className={`html-form-page html-form-page-${pageOrientation} pdf-page-node`} data-orientation={pageOrientation} key={`page_${pageIndex}`}>
-      {headerLayout !== "none" && <header className={`html-form-header ${splitIdentityHeader ? "html-form-header-with-identity" : ""} ${headerLayout === "plain" ? "html-form-header-plain" : ""}`}>
+      {headerLayout === "custom" ? <header className="html-form-header html-form-header-custom">{renderSections(documentLayout.header?.sections || [])}</header> : headerLayout !== "none" && <header className={`html-form-header ${splitIdentityHeader ? "html-form-header-with-identity" : ""} ${headerLayout === "plain" ? "html-form-header-plain" : ""}`}>
         {splitIdentityHeader ? <>
           <div className="html-form-header-identity">
             {logoBadge && <HtmlLogoBadge badge={logoBadge} />}

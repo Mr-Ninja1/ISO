@@ -50,7 +50,7 @@ export type HtmlFormLogoBadge =
 export type HtmlFormDocument = {
   version: 1;
   pageOrientation?: "portrait" | "landscape";
-  header?: { layout?: "panel" | "plain" | "none"; logoBadge?: HtmlFormLogoBadge };
+  header?: { layout?: "panel" | "plain" | "none" | "custom"; logoBadge?: HtmlFormLogoBadge; sections?: HtmlFormSection[] };
   meta: {
     title: string;
     subtitle?: string;

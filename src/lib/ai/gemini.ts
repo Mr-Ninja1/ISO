@@ -8,6 +8,7 @@ type GenerateContentOptions = {
   temperature?: number;
   systemInstruction?: string;
   thinkingLevel?: "low" | "medium" | "high";
+  busyRetryCount?: number;
   onResponseMetrics?: (metrics: { outputTokens: number | null; promptTokens: number | null; finishReason: string | null }) => void;
 };
 
@@ -226,6 +227,16 @@ export async function geminiGenerateContent(options: GenerateContentOptions): Pr
     }
   }
 
+  if (
+    models.length === 1 &&
+    lastError &&
+    (options.busyRetryCount || 0) < 2 &&
+    /high demand|overloaded|service unavailable/i.test(lastError.message)
+  ) {
+    const retryCount = options.busyRetryCount || 0;
+    await new Promise((resolve) => setTimeout(resolve, retryCount === 0 ? 900 : 1_800));
+    return geminiGenerateContent({ ...options, busyRetryCount: retryCount + 1 });
+  }
   throw lastError ?? new Error("Gemini request failed");
 }
 

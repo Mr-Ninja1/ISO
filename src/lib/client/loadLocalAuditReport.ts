@@ -85,7 +85,7 @@ export async function buildReportFromDeviceStores(tenantSlug: string, auditId: s
         createdAt: new Date(pdf.createdAt).toISOString(),
         payload: {},
         tenant: { name: template?.tenantName || tenantSlug, slug: tenantSlug, logoUrl: template?.tenantLogoUrl ?? null },
-        template: { title: pdf.templateTitle || template?.title || "Form", schema: template?.schema ?? null },
+        template: { title: pdf.templateTitle || template?.title || "Form", schema: template?.schema && !("format" in template.schema) ? template.schema : null },
         templateId: pdf.templateId,
         documentPdf: true,
         documentFilename: pdf.filename,
@@ -113,7 +113,7 @@ export async function buildReportFromDeviceStores(tenantSlug: string, auditId: s
         createdAt: new Date(item.createdAt).toISOString(),
         payload: item.payload && typeof item.payload === "object" && !Array.isArray(item.payload) ? item.payload : {},
         tenant: { name: tpl?.tenantName || tenantSlug, slug: tenantSlug, logoUrl: tpl?.tenantLogoUrl ?? null },
-        template: { title: tpl?.title || "Form", schema: tpl?.schema ?? null },
+        template: { title: tpl?.title || "Form", schema: tpl?.schema && !("format" in tpl.schema) ? tpl.schema : null },
         templateId: item.templateId,
       };
     }
@@ -133,7 +133,7 @@ export async function buildReportFromDeviceStores(tenantSlug: string, auditId: s
         payload:
           form.payload && typeof form.payload === "object" && !Array.isArray(form.payload) ? form.payload : {},
         tenant: { name: tpl?.tenantName || tenantSlug, slug: tenantSlug, logoUrl: tpl?.tenantLogoUrl ?? null },
-        template: { title: form.templateTitle || tpl?.title || "Form", schema: tpl?.schema ?? null },
+        template: { title: form.templateTitle || tpl?.title || "Form", schema: tpl?.schema && !("format" in tpl.schema) ? tpl.schema : null },
         templateId: form.templateId,
       };
     }

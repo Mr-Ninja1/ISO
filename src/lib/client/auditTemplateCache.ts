@@ -1,6 +1,8 @@
 "use client";
 
 import type { FormSchemaV1 } from "@/types/forms";
+import type { DocumentTemplateV1 } from "@/types/documentForms";
+import type { HtmlDocumentTemplateV1 } from "@/types/htmlDocument";
 import { dbGetTemplate, dbPutTemplate } from "@/lib/client/formsDb";
 
 export type AuditTemplatePayload = {
@@ -12,7 +14,7 @@ export type AuditTemplatePayload = {
   template: {
     id: string;
     title: string;
-    schema: FormSchemaV1;
+    schema: FormSchemaV1 | DocumentTemplateV1 | HtmlDocumentTemplateV1;
     updatedAt: string;
   };
 };
