@@ -39,7 +39,10 @@ const withPWA = nextPWA({
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   // PDF.js relies on Node module/runtime behavior during server-side geometry extraction.
-  serverExternalPackages: ["pdfjs-dist", "playwright-core"],
+  serverExternalPackages: ["pdfjs-dist", "playwright-core", "@sparticuz/chromium"],
+  outputFileTracingIncludes: {
+    "/api/templates/html-document-render-pdf": ["./node_modules/@sparticuz/chromium/bin/**"],
+  },
   output: isCapacitorBuild ? "export" : "standalone",
   trailingSlash: isCapacitorBuild ? true : undefined,
   images: isCapacitorBuild ? { unoptimized: true } : undefined,

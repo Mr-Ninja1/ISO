@@ -18,18 +18,33 @@ function chromiumExecutablePath() {
     "/usr/bin/chromium-browser",
   ].filter((candidate): candidate is string => Boolean(candidate));
   const found = candidates.find((candidate) => existsSync(candidate));
-  if (!found) throw new Error("Chromium is unavailable for print-quality PDF generation.");
   return found;
+}
+
+async function launchBrowser() {
+  const installedChromium = chromiumExecutablePath();
+  if (installedChromium) {
+    return chromium.launch({
+      executablePath: installedChromium,
+      headless: true,
+      args: ["--no-sandbox", "--disable-dev-shm-usage"],
+    });
+  }
+
+  // Azure ZipDeploy does not install OS packages from the Dockerfile. The
+  // packaged serverless binary makes PDF rendering available in that runtime.
+  const serverlessChromium = (await import("@sparticuz/chromium")).default;
+  return chromium.launch({
+    executablePath: await serverlessChromium.executablePath(),
+    headless: true,
+    args: serverlessChromium.args,
+  });
 }
 
 function getBrowser() {
   const shared = globalThis as BrowserGlobal;
   if (!shared.__isoDocumentPdfBrowser) {
-    shared.__isoDocumentPdfBrowser = chromium.launch({
-      executablePath: chromiumExecutablePath(),
-      headless: true,
-      args: ["--no-sandbox", "--disable-dev-shm-usage"],
-    }).catch((error: unknown) => {
+    shared.__isoDocumentPdfBrowser = launchBrowser().catch((error: unknown) => {
       shared.__isoDocumentPdfBrowser = undefined;
       throw error;
     });

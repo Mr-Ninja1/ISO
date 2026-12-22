@@ -322,7 +322,7 @@ export function HtmlDocumentTemplateRunner({ tenantSlug, templateId, initialAudi
     try {
       const printHtml = buildPrintHtml(schema, values, orientation, photoEvidence);
       const nativeApp = isCapacitorNativeApp();
-      if (!nativeApp && (!accessToken || !navigator.onLine)) {
+      if (!nativeApp && !navigator.onLine) {
         setStatus("Opening the offline print view…");
         printHtmlDocumentOffline(printHtml);
         setStatus("Choose Save as PDF in the print dialog. Your form answers remain saved on this device; the browser keeps PDF files created from its print dialog outside the app’s submission queue.");
@@ -344,14 +344,8 @@ export function HtmlDocumentTemplateRunner({ tenantSlug, templateId, initialAudi
           usedLocalRenderer = true;
         }
       } else {
-        try {
-          blob = await requestPrintQualityPdf({ tenantSlug, templateId, accessToken, values, photoEvidence, orientation });
-        } catch {
-          setStatus("Online PDF export is unavailable. Opening the offline print view…");
-          printHtmlDocumentOffline(printHtml);
-          setStatus("Choose Save as PDF in the print dialog. Your form answers remain saved on this device; browser print files stay outside the app’s submission queue.");
-          return;
-        }
+        if (!accessToken) throw new Error("Your sign-in session is missing. Sign in again, then submit the form to create its PDF.");
+        blob = await requestPrintQualityPdf({ tenantSlug, templateId, accessToken, values, photoEvidence, orientation });
       }
       setCompletedPdf(blob);
       const filename = `${schema.title.replace(/[^a-z0-9-_ ]/gi, "").trim() || "completed-form"}.pdf`;
