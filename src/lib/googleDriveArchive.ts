@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
 const DRIVE_API = "https://www.googleapis.com/drive/v3";
+const DRIVE_UPLOAD_API = "https://www.googleapis.com/upload/drive/v3";
 
 function encryptionKey() {
   const raw = process.env.GOOGLE_DRIVE_TOKEN_ENCRYPTION_KEY || "";
@@ -147,14 +148,13 @@ export async function archiveAudit(supabase: SupabaseClient, tenantId: string, r
   const accessToken = await driveAccessToken(refreshToken);
   const folderId = await formArchiveFolderId(accessToken, row);
   const archiveQuery = `appProperties has { key='isoProArchiveId' and value='${row.id}' } and trashed=false`;
-  const previousResponse = await driveFetch(accessToken, `${DRIVE_API}/files?q=${encodeURIComponent(archiveQuery)}&spaces=drive&fields=files(id,appProperties)`);
-  const previousResult = await previousResponse.json().catch(() => ({})) as { files?: Array<{ id: string; appProperties?: Record<string, string> }> };
+  const previousResponse = await driveFetch(accessToken, `${DRIVE_API}/files?q=${encodeURIComponent(archiveQuery)}&spaces=drive&fields=files(id,appProperties,size,mimeType)`);
+  const previousResult = await previousResponse.json().catch(() => ({})) as { files?: Array<{ id: string; appProperties?: Record<string, string>; size?: string; mimeType?: string }> };
   if (!previousResponse.ok) throw new Error("Could not check for an existing Google Drive form backup.");
   const previous = previousResult.files?.[0];
   if (previous && previous.appProperties?.isoProArchiveChecksum !== checksum) {
     throw new Error("A prior Drive archive for this submission has different contents.");
   }
-  const boundary = `iso_${randomBytes(12).toString("hex")}`;
   const title = row.template_title.replace(/[\\/:*?"<>|]/g, "_").slice(0, 90) || "Form";
   const datePrefix = (row.submitted_at || row.created_at).slice(0, 10);
   let fileId = previous?.id;
@@ -166,15 +166,32 @@ export async function archiveAudit(supabase: SupabaseClient, tenantId: string, r
       parents: [folderId],
       appProperties: { isoProArchiveId: row.id, isoProArchiveChecksum: checksum },
     });
-    const body = `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${metadata}\r\n--${boundary}\r\nContent-Type: application/json\r\n\r\n${JSON.stringify({ format: "iso-grid-audit-v1", checksum, audit: row })}\r\n--${boundary}--`;
-    const upload = await driveFetch(accessToken, `${DRIVE_API}/files?fields=id,size,md5Checksum,appProperties`, {
-      method: "POST", headers: { "Content-Type": `multipart/related; boundary=${boundary}` }, body,
+    const created = await driveFetch(accessToken, `${DRIVE_API}/files?fields=id,appProperties`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: metadata,
     });
-    const file = await upload.json() as { id?: string; size?: string; md5Checksum?: string; appProperties?: Record<string, string>; error?: { message?: string } };
-    if (!upload.ok || !file.id || Number(file.size || 0) === 0 || file.appProperties?.isoProArchiveChecksum !== checksum) {
-      throw new Error(file.error?.message || "Drive form data backup could not be verified.");
+    const file = await created.json().catch(() => ({})) as { id?: string; appProperties?: Record<string, string>; error?: { message?: string } };
+    if (!created.ok || !file.id || file.appProperties?.isoProArchiveChecksum !== checksum) {
+      throw new Error(file.error?.message || "Google Drive could not create the form backup file.");
     }
     fileId = file.id;
+  }
+
+  if (!previous || Number(previous.size || 0) === 0) {
+    const archiveBytes = Buffer.from(JSON.stringify({ format: "iso-grid-audit-v1", checksum, audit: row }), "utf8");
+    const upload = await driveFetch(accessToken, `${DRIVE_UPLOAD_API}/files/${encodeURIComponent(fileId)}?uploadType=media&fields=id,size,mimeType,appProperties`, {
+      method: "PATCH", headers: { "Content-Type": "application/json" }, body: archiveBytes,
+    });
+    const uploadResult = await upload.json().catch(() => ({})) as { error?: { message?: string } };
+    if (!upload.ok) throw new Error(uploadResult.error?.message || "Google Drive could not upload the form data.");
+
+    const verification = await driveFetch(accessToken, `${DRIVE_API}/files/${encodeURIComponent(fileId)}?fields=id,size,mimeType,appProperties`);
+    const file = await verification.json().catch(() => ({})) as { id?: string; size?: string; mimeType?: string; appProperties?: Record<string, string>; error?: { message?: string } };
+    if (!verification.ok || file.id !== fileId || Number(file.size || 0) !== archiveBytes.byteLength || file.mimeType !== "application/json" || file.appProperties?.isoProArchiveChecksum !== checksum) {
+      const reason = !verification.ok ? file.error?.message : `Drive reported size=${String(file.size)}, mimeType=${String(file.mimeType)}, checksum=${String(file.appProperties?.isoProArchiveChecksum || "missing")}`;
+      throw new Error(`Drive form data backup could not be verified${reason ? `: ${reason}` : "."}`);
+    }
+  } else if (previous.mimeType !== "application/json") {
+    throw new Error("A prior Drive archive for this submission is not a JSON backup.");
   }
 
   const { error: manifestError } = await supabase.from("audit_archives").upsert({
@@ -213,23 +230,30 @@ export async function uploadCompletedPdfToDrive(
     }
   }
 
-  const boundary = `iso_pdf_${randomBytes(12).toString("hex")}`;
-  const metadata = JSON.stringify({
-    name: filename,
-    mimeType: "application/pdf",
-    description: `ISO Pro completed document ${submissionId}`,
-    appProperties: { isoProSubmissionId: submissionId },
-  });
-  const start = Buffer.from(`--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${metadata}\r\n--${boundary}\r\nContent-Type: application/pdf\r\n\r\n`);
-  const end = Buffer.from(`\r\n--${boundary}--`);
-  const body = Buffer.concat([start, Buffer.from(pdfBytes), end]);
-  const response = await authorizedDriveFetch(refreshToken, `${DRIVE_API}/files?uploadType=multipart&fields=id,name,size,mimeType`, {
+  const safeFilename = filename.replace(/[\u0000-\u001f\u007f]/g, "_").replace(/[\\/:*?"<>|]/g, "_").trim().slice(0, 180) || "submitted-form.pdf";
+  const createResponse = await authorizedDriveFetch(refreshToken, `${DRIVE_API}/files?fields=id,name,size,mimeType`, {
     method: "POST",
-    headers: { "Content-Type": `multipart/related; boundary=${boundary}` },
-    body,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      name: safeFilename,
+      mimeType: "application/pdf",
+      description: `ISO Pro completed document ${submissionId}`,
+      appProperties: { isoProSubmissionId: submissionId },
+    }),
+  });
+  const created = await createResponse.json() as { id?: string; name?: string; size?: string; mimeType?: string; error?: { message?: string } };
+  if (!createResponse.ok || !created.id) {
+    throw new Error(created.error?.message || "Google Drive could not create the completed PDF file.");
+  }
+
+  const response = await authorizedDriveFetch(refreshToken, `${DRIVE_UPLOAD_API}/files/${encodeURIComponent(created.id)}?uploadType=media&fields=id,name,size,mimeType`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/pdf" },
+    body: Buffer.from(pdfBytes),
   });
   const result = await response.json() as { id?: string; name?: string; size?: string; mimeType?: string; error?: { message?: string } };
   if (!response.ok || !result.id || result.mimeType !== "application/pdf" || Number(result.size || 0) !== pdfBytes.byteLength) {
+    await authorizedDriveFetch(refreshToken, `${DRIVE_API}/files/${encodeURIComponent(created.id)}`, { method: "DELETE" }).catch(() => undefined);
     throw new Error(result.error?.message || "Google Drive did not confirm the completed PDF upload.");
   }
   return { fileId: result.id, filename: result.name || filename, size: Number(result.size) };

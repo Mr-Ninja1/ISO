@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { GoogleDriveArchiveSettings } from "@/components/settings/GoogleDriveArchiveSettings";
 import { useResolvedTenantSlug } from "@/lib/client/resolveTenantSlug";
 import { auditReportHref } from "@/lib/client/tenantNavigation";
 
@@ -62,6 +63,8 @@ export function AuditsPageClient({
           ) : null}
         </div>
       ) : null}
+
+      <GoogleDriveArchiveSettings tenantSlug={tenantSlug} promptOnOpen />
 
       <AuditsListClient tenantSlug={tenantSlug} initialQuery={q} rows={[]} />
     </div>

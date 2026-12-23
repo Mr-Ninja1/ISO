@@ -24,6 +24,7 @@ This app is ready to deploy as a Dockerized Next.js production build.
 - `SUPABASE_STORAGE_BUCKET_PHOTO_EVIDENCE` if you want a custom evidence bucket name
 - `GEMINI_API_KEYS` for a comma-separated server-side Gemini API key pool (keep each key private)
 - `GEMINI_MODELS` for a comma-separated primary and fallback model list
+- `DEMO_WORKSPACE_EMAIL` and `DEMO_WORKSPACE_PASSWORD` for the workspace opened by the `/demo` entry
 
 The AI server also accepts a single `GEMINI_API_KEY` or `GOOGLE_GEMINI_API_KEY`.
 For key rotation, use `GEMINI_API_KEYS`; keys are tried in rotating order, with rejected

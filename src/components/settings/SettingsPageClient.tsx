@@ -146,7 +146,7 @@ export function SettingsPageClient({ routeSlug }: { routeSlug: string }) {
       .catch((err: unknown) => {
         if (cancelled) return;
         const message = err instanceof Error ? err.message : "Failed to load brand settings";
-        if (!tenant) setError(message);
+        setError(message);
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -155,7 +155,7 @@ export function SettingsPageClient({ routeSlug }: { routeSlug: string }) {
     return () => {
       cancelled = true;
     };
-  }, [tenantSlug, accessToken, offline, tenant]);
+  }, [tenantSlug, accessToken, offline, userId]);
 
   const backHref = useMemo(() => buildWorkspaceFormsHref(tenantSlug || ""), [tenantSlug]);
 

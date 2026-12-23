@@ -28,8 +28,7 @@ import { recommendedPdfOrientationForColumns } from "@/lib/formFieldConstants";
 import { downloadSubmittedPdf, getLocalSubmittedPdfUrl } from "@/lib/client/documentPdfSubmissions";
 import { dbPutPdfSubmission } from "@/lib/client/formsDb";
 import { isHtmlDocumentTemplate, type HtmlDocumentTemplateV1 } from "@/types/htmlDocument";
-import { buildPrintHtml, generateNativeHtmlDocumentPdf, printHtmlDocumentOffline } from "@/lib/documents/htmlDocumentPrint";
-import { isCapacitorNativeApp } from "@/lib/capacitor/runtime";
+import { buildPrintHtml, generateHtmlDocumentScreenshotPdf } from "@/lib/documents/htmlDocumentPrint";
 
 const SubmittedPdfPreview = dynamic(
   () => import("@/components/forms/SubmittedPdfPreview").then((module) => module.SubmittedPdfPreview),
@@ -337,39 +336,7 @@ export function AuditReportPageClient({
       setHtmlExporting(true);
       setError("");
       try {
-        if (!audit.templateId) throw new Error("This saved form is missing its template reference.");
-        const native = isCapacitorNativeApp();
-        const printHtml = previewHtml;
-        let blob: Blob;
-        if (native) {
-          try {
-            if (!accessToken || offline) throw new Error("Use the device PDF renderer while offline.");
-            const response = await fetch(apiUrl("/api/templates/html-document-render-pdf"), {
-              method: "POST",
-              headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
-              body: JSON.stringify({ tenantSlug, templateId: audit.templateId, orientation, values, photoEvidence: photos, schemaSnapshot: htmlSchema }),
-            });
-            if (!response.ok) throw new Error("Print-quality PDF export is unavailable.");
-            blob = await response.blob();
-          } catch {
-            blob = await generateNativeHtmlDocumentPdf(printHtml, htmlSchema.title, orientation);
-          }
-        } else if (accessToken && !offline) {
-          const response = await fetch(apiUrl("/api/templates/html-document-render-pdf"), {
-            method: "POST",
-            headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
-            body: JSON.stringify({ tenantSlug, templateId: audit.templateId, orientation, values, photoEvidence: photos, schemaSnapshot: htmlSchema }),
-          });
-          if (!response.ok) {
-            const result = await response.json().catch(() => ({})) as { error?: string };
-            throw new Error(result.error || "Could not create the PDF.");
-          }
-          blob = await response.blob();
-        } else {
-          printHtmlDocumentOffline(printHtml);
-          setError("Choose Save as PDF in the print window to export this form offline.");
-          return;
-        }
+        const blob = await generateHtmlDocumentScreenshotPdf(previewHtml, htmlSchema.title, orientation);
         if (blob.type !== "application/pdf" || blob.size < 5) throw new Error("PDF export returned an invalid file.");
         await downloadSubmittedPdf(blob, `${htmlSchema.title.replace(/[^a-z0-9-_ ]/gi, "").trim() || "completed-form"}.pdf`);
       } catch (reason) {

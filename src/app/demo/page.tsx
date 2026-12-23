@@ -2,10 +2,16 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { ArrowRight, Check, ChevronLeft, ClipboardList, FileText, FileUp, LockKeyhole, Loader2, RotateCcw, Sparkles, X } from "lucide-react";
 import type SignatureCanvas from "react-signature-canvas";
 import type { SignatureCanvasProps } from "react-signature-canvas";
 import type { FieldDef, FormSchemaV1 } from "@/types/forms";
+import { useAuth } from "@/components/AuthProvider";
+import { WorkspaceLoadingShell } from "@/components/WorkspaceLoadingShell";
+import { resolvePostLoginRoute } from "@/lib/client/postLoginRouting";
+import { hardNavigate } from "@/lib/client/appEntryNavigation";
+import { isCapacitorNativeApp } from "@/lib/capacitor/runtime";
 import { SOURCE_DOCUMENT_ACCEPT, validateSourceDocument } from "@/lib/ai/sourceDocument";
 import { compressPhotoEvidence } from "@/lib/photoEvidenceImage";
 import { SIGNATURE_CANVAS_PEN } from "@/lib/signatureCanvasProps";
@@ -233,6 +239,10 @@ function SubmissionAnswer({ value, label }: { value: unknown; label: string }) {
 }
 
 export default function DemoPage() {
+  const router = useRouter();
+  const { signInDemo } = useAuth();
+  const [demoError, setDemoError] = useState("");
+  const [demoStarting, setDemoStarting] = useState(true);
   const [view, setView] = useState<DemoView>("forms");
   const [forms, setForms] = useState<DemoForm[]>(starterForms);
   const [submissions, setSubmissions] = useState<DemoSubmission[]>([]);
@@ -244,6 +254,27 @@ export default function DemoPage() {
   const [generationCount, setGenerationCount] = useState(0);
   const [accountGateOpen, setAccountGateOpen] = useState(false);
   const [message, setMessage] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const { session, user } = await signInDemo();
+        const route = await resolvePostLoginRoute(session.access_token, user.email, user.id);
+        if (cancelled) return;
+        if (isCapacitorNativeApp()) {
+          hardNavigate(route.path);
+        } else {
+          router.replace(route.path);
+        }
+      } catch (error) {
+        if (cancelled) return;
+        setDemoError(error instanceof Error ? error.message : "Could not open the demo workspace.");
+        setDemoStarting(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [router, signInDemo]);
 
   useEffect(() => {
     try {
@@ -322,6 +353,21 @@ export default function DemoPage() {
   }
 
   const panelTitle = view === "form" ? selected.title : view === "builder" ? "Create a form with AI" : "Submitted forms";
+  if (demoStarting) {
+    return <WorkspaceLoadingShell title="Opening the demo workspace" subtitle="Signing in to the demo account…" />;
+  }
+  if (demoError) {
+    return (
+      <main className="flex min-h-dvh items-center justify-center bg-[#f4f7f6] p-6">
+        <section className="w-full max-w-md rounded-2xl border border-amber-200 bg-white p-6 text-center shadow-sm">
+          <LockKeyhole className="mx-auto h-6 w-6 text-amber-700" />
+          <h1 className="mt-3 text-lg font-semibold text-slate-950">Demo workspace unavailable</h1>
+          <p className="mt-2 text-sm leading-6 text-slate-600">{demoError}</p>
+          <Link href="/login" className="mt-5 inline-flex h-10 items-center justify-center rounded-xl bg-teal-800 px-4 text-sm font-semibold text-white">Sign in manually</Link>
+        </section>
+      </main>
+    );
+  }
   return (
     <main className="min-h-dvh bg-[#f4f7f6] text-slate-900">
       <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur">

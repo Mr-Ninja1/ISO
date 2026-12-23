@@ -1,12 +1,11 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import {
   browserSupabaseAuthStorageKey,
   createCookieAuthClient,
   createClient,
-  hasPersistedAuthCredentials,
   ISO_MOBILE_SHELL_LS_KEY,
   readCachedAuthUser,
   readPersistedSupabaseSession,
@@ -28,6 +27,7 @@ type AuthContextType = {
     options?: { emailRedirectTo?: string }
   ) => Promise<{ userId: string | null }>;
   signIn: (email: string, password: string) => Promise<{ session: Session; user: { id: string; email: string } }>;
+  signInDemo: () => Promise<{ session: Session; user: { id: string; email: string } }>;
   signInWithGoogle: (redirectTo: string) => Promise<{ session: Session; user: { id: string; email: string } } | null>;
   signOut: () => Promise<void>;
 };
@@ -81,23 +81,31 @@ async function hydrateSupabaseSessionWithTimeout(
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [session, setSession] = useState<Session | null>(() => readPersistedSupabaseSession());
-  const [user, setUser] = useState<{ id: string; email: string } | null>(() => {
-    const cached = readCachedAuthUser();
-    if (cached) return cached;
-    const persisted = readPersistedSupabaseSession();
-    if (persisted?.user?.id) {
-      return { id: persisted.user.id, email: persisted.user.email || "" };
-    }
-    return null;
-  });
-  const [loading, setLoading] = useState(() => {
-    if (typeof window === "undefined") return true;
-    return !hasPersistedAuthCredentials() && !readPersistedSupabaseSession()?.access_token;
-  });
-  const activeUserIdRef = useRef(user?.id ?? session?.user?.id ?? null);
+  // Keep SSR and the browser's first hydration render identical. Cached auth is
+  // restored in a layout effect before paint, rather than in state initializers.
+  const [session, setSession] = useState<Session | null>(null);
+  const [user, setUser] = useState<{ id: string; email: string } | null>(null);
+  const [loading, setLoading] = useState(true);
+  const activeUserIdRef = useRef<string | null>(null);
   const sessionTransitionRef = useRef(0);
   const supabase = useMemo(() => createClient(), []);
+
+  useLayoutEffect(() => {
+    const persisted = readPersistedSupabaseSession();
+    const cached = readCachedAuthUser();
+    if (!persisted?.access_token && !cached?.id) return;
+
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- restore cached auth before paint after the deterministic hydration render.
+    if (persisted?.access_token) setSession(persisted);
+    const nextUser = persisted?.user?.id
+      ? { id: persisted.user.id, email: persisted.user.email || "" }
+      : cached;
+    if (nextUser) {
+      activeUserIdRef.current = nextUser.id;
+      setUser(nextUser);
+    }
+    setLoading(false);
+  }, []);
 
   useEffect(() => {
     setAuthHydrating(loading);
@@ -317,6 +325,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [applySignedInSession, supabase]
   );
 
+  const signInDemo = useCallback(async () => {
+    const response = await fetch(apiUrl("/api/demo/sign-in"), {
+      method: "POST",
+      headers: { accept: "application/json" },
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(payload?.error || "Could not open the demo workspace.");
+    }
+    const sessionPayload = payload?.session as Session | undefined;
+    const userPayload = payload?.user as { id?: string; email?: string } | undefined;
+    if (!sessionPayload?.access_token || !sessionPayload.refresh_token || !userPayload?.id) {
+      throw new Error("Could not open the demo workspace.");
+    }
+    return applySignedInSession(sessionPayload, {
+      id: userPayload.id,
+      email: userPayload.email || "",
+    });
+  }, [applySignedInSession]);
+
   const signInWithGoogle = useCallback(
     async (redirectTo: string) => {
       if (isCapacitorNativeApp()) {
@@ -367,8 +395,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [supabase]);
 
   const value = useMemo(
-    () => ({ session, user, loading, signUp, signIn, signInWithGoogle, signOut }),
-    [session, user, loading, signUp, signIn, signInWithGoogle, signOut]
+    () => ({ session, user, loading, signUp, signIn, signInDemo, signInWithGoogle, signOut }),
+    [session, user, loading, signUp, signIn, signInDemo, signInWithGoogle, signOut]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

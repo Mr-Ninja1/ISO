@@ -4,7 +4,7 @@ import { hasPermission } from "@/lib/roleGate";
 import { createServiceRoleSupabase } from "@/lib/supabase/serviceRole";
 import { decryptArchiveCredential } from "@/lib/googleDriveArchive";
 import { archiveQueuedDocumentPdfs } from "@/lib/runDocumentPdfQueue";
-import { archiveTenantSubmissions } from "@/lib/runGoogleDriveArchival";
+import { archiveTenantSubmissions, LEGACY_FORM_BACKUP_GRACE_DAYS } from "@/lib/runGoogleDriveArchival";
 
 async function context(req: Request) {
   const token = getBearerToken(req);
@@ -43,26 +43,44 @@ export async function POST(req: Request) {
   if (integrationError) return NextResponse.json({ error: integrationError.message }, { status: 500 });
   if (!integration?.refresh_token_encrypted) return NextResponse.json({ error: "Connect Google Drive before archiving submitted forms." }, { status: 409 });
   try {
-    const formResult = await archiveTenantSubmissions(ctx.svc, ctx.tenantId, 365);
-    const pdfResult = await archiveQueuedDocumentPdfs(
-      ctx.svc,
-      ctx.tenantId,
-      decryptArchiveCredential(integration.refresh_token_encrypted as string),
-      undefined,
-      { includeRecent: true },
-    );
-    const lastError = pdfResult.failed ? `${pdfResult.failed} legacy PDF upload(s) failed: ${pdfResult.errors[0] || "They remain queued for retry."}` : null;
+    let archived = 0;
+    let formBatches = 0;
+    let formBatch: Awaited<ReturnType<typeof archiveTenantSubmissions>>;
+    do {
+      formBatch = await archiveTenantSubmissions(ctx.svc, ctx.tenantId, LEGACY_FORM_BACKUP_GRACE_DAYS);
+      archived += formBatch.archived;
+      formBatches += 1;
+    } while (formBatch.archived >= 10 && formBatches < 100);
+
+    const refreshToken = decryptArchiveCredential(integration.refresh_token_encrypted as string);
+    let uploadedPdfs = 0;
+    let failedPdfs = 0;
+    let queuedPdfs = 0;
+    const pdfErrors: string[] = [];
+    let pdfBatches = 0;
+    let pdfBatch: Awaited<ReturnType<typeof archiveQueuedDocumentPdfs>>;
+    do {
+      pdfBatch = await archiveQueuedDocumentPdfs(ctx.svc, ctx.tenantId, refreshToken, undefined, { includeRecent: true });
+      uploadedPdfs += pdfBatch.uploaded;
+      failedPdfs += pdfBatch.failed;
+      queuedPdfs += pdfBatch.queued;
+      pdfErrors.push(...pdfBatch.errors);
+      pdfBatches += 1;
+    } while (pdfBatch.queued >= 25 && pdfBatch.failed === 0 && pdfBatches < 40);
+
+    const lastError = failedPdfs ? `${failedPdfs} legacy PDF upload(s) failed: ${pdfErrors[0] || "They remain queued for retry."}` : null;
     await ctx.svc.from("tenant_google_drive_archives").update({
       last_archived_at: new Date().toISOString(),
       last_error: lastError,
     }).eq("tenant_id", ctx.tenantId);
     return NextResponse.json({
       ok: true,
-      archived: formResult.archived,
-      uploadedPdfs: pdfResult.uploaded,
-      failedPdfs: pdfResult.failed,
-      queuedPdfs: pdfResult.queued,
-      pdfErrors: pdfResult.errors,
+      archived,
+      uploadedPdfs,
+      failedPdfs,
+      queuedPdfs,
+      pdfErrors,
+      moreWaiting: formBatches >= 100 || (pdfBatches >= 40 && pdfBatch.queued >= 25 && pdfBatch.failed === 0),
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Google Drive archival failed";

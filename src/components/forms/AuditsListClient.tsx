@@ -2,8 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { FileText, MoreVertical, Loader2, CheckSquare, Trash2, Search, CalendarDays, ExternalLink } from "lucide-react";
-import { GoogleDriveMark } from "@/components/GoogleDriveMark";
+import { FileText, MoreVertical, Loader2, CheckSquare, Trash2, Search, CalendarDays } from "lucide-react";
 import { FloatingActionMenu } from "@/components/workspace/FloatingActionMenu";
 import { NotificationModal } from "@/components/NotificationModal";
 
@@ -33,7 +32,7 @@ import {
   isDevicePendingAuditId,
   loadDeviceAuditsRows,
 } from "@/lib/client/deviceAuditsRows";
-import { auditReportHref, tenantRouteHref } from "@/lib/client/tenantNavigation";
+import { auditReportHref } from "@/lib/client/tenantNavigation";
 import { navigateWithFeedback } from "@/lib/client/navigationLoading";
 import { readAuditTemplateCache } from "@/lib/client/auditTemplateCache";
 import { isCapacitorNativeApp } from "@/lib/capacitor/runtime";
@@ -310,7 +309,6 @@ export function AuditsListClient({
   initialQuery: string;
   rows: CachedAuditRow[];
 }) {
-  const router = useRouter();
   const { session, user } = useAuth();
   const accessToken = getWorkspaceAccessToken(session);
   const offline = useAppOffline();
@@ -334,31 +332,6 @@ export function AuditsListClient({
   const [deleting, setDeleting] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState<{ ids: string[]; label: string } | null>(null);
   const [deleteFeedback, setDeleteFeedback] = useState("");
-  const [driveStatus, setDriveStatus] = useState<{ connected: boolean; requiresReconnect: boolean; canManage: boolean; email: string | null; archivedCount: number } | null>(null);
-
-  useEffect(() => {
-    if (!accessToken || !activeTenantSlug || offline) {
-      setDriveStatus(null);
-      return;
-    }
-    let cancelled = false;
-    void fetch(apiUrl(`/api/archive/google/status?tenantSlug=${encodeURIComponent(activeTenantSlug)}`), {
-      headers: { Authorization: `Bearer ${accessToken}` },
-    }).then(async (response) => {
-      const data = await response.json().catch(() => ({}));
-      if (response.ok && !cancelled) {
-        setDriveStatus({
-          connected: Boolean(data.connected),
-          requiresReconnect: Boolean(data.requiresReconnect),
-          canManage: Boolean(data.canManage),
-          email: typeof data.email === "string" ? data.email : null,
-          archivedCount: Number(data.archivedCount || 0),
-        });
-      }
-    }).catch(() => {});
-    return () => { cancelled = true; };
-  }, [accessToken, activeTenantSlug, offline]);
-
   useEffect(() => {
     if (!accessToken || !activeTenantSlug || offline) return;
     void fetch(
@@ -789,39 +762,6 @@ export function AuditsListClient({
           </div>
         </div>
       </div>
-
-      {!offline && driveStatus ? (
-        <section className="mb-4 flex flex-col gap-3 rounded-2xl border border-foreground/10 bg-background p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-3">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-foreground/10 bg-white">
-              <GoogleDriveMark />
-            </div>
-            <div>
-              <div className="flex flex-wrap items-center gap-2 text-sm font-semibold">
-                Workspace Drive backup
-                <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${driveStatus.connected && !driveStatus.requiresReconnect ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-800"}`}>
-                  {driveStatus.requiresReconnect ? "Reconnect needed" : driveStatus.connected ? "Connected" : "Not connected"}
-                </span>
-              </div>
-              <p className="mt-1 text-xs text-foreground/65">
-                {driveStatus.requiresReconnect
-                  ? `Reconnect the workspace Drive${driveStatus.email ? ` (${driveStatus.email})` : ""} to resume backups and restores.`
-                  : driveStatus.connected
-                    ? `Submitted form data is backed up to the shared workspace Drive${driveStatus.email ? ` (${driveStatus.email})` : ""}. ${driveStatus.archivedCount} form ${driveStatus.archivedCount === 1 ? "package" : "packages"} backed up.`
-                  : "Connect the workspace Google Drive to back up submitted form data and restore it on other devices."}
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => router.push(tenantRouteHref(activeTenantSlug, "settings"))}
-            className="inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-lg border border-foreground/15 px-3 text-xs font-semibold hover:bg-foreground/[0.04]"
-          >
-            {driveStatus.requiresReconnect ? driveStatus.canManage ? "Reconnect Drive" : "Ask admin to reconnect" : driveStatus.connected ? "Backup settings" : driveStatus.canManage ? "Connect Google Drive" : "Ask admin to connect"}
-            <ExternalLink className="h-3.5 w-3.5" />
-          </button>
-        </section>
-      ) : null}
 
       {syncError ? (
         <div role="alert" className="mb-4 rounded-xl border border-red-300/70 bg-red-50 px-4 py-3 text-sm text-red-800">

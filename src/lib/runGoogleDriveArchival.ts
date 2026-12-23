@@ -1,6 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { archiveAudit, decryptArchiveCredential, type ArchivedAudit } from "@/lib/googleDriveArchive";
 
+export const LEGACY_FORM_BACKUP_GRACE_DAYS = 7;
+
 export async function archiveTenantSubmissions(svc: SupabaseClient, tenantId: string, archiveAfterDays: number) {
   const { data: integration, error: integrationError } = await svc.from("tenant_google_drive_archives")
     .select("refresh_token_encrypted").eq("tenant_id", tenantId).maybeSingle();

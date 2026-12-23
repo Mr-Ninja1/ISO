@@ -393,7 +393,7 @@ export async function generateHtmlFormVectorPdf(
 
   function estimateFieldRowHeight(block: Extract<HtmlFormBlock, { type: "fields" }>, row: Array<HtmlFormField | { type: "static"; key?: string; label: string; span?: number }>, width: number, originX = contentX) {
     const cells = widthsForFields(block.columns, row, width, originX);
-    return Math.max(mm(10.6), ...cells.map(({ item, width: cellWidth }) => {
+      return Math.max(mm(12), ...cells.map(({ item, width: cellWidth }) => {
       const labelLines = wrapText(item.label, font, 7.5, cellWidth - mm(3)).length;
       if (!("type" in item) || item.type !== "static") {
         if (item.type === "textarea") return mm(20) + labelLines * 9;
@@ -408,7 +408,7 @@ export async function generateHtmlFormVectorPdf(
     const cells = widthsForFields(block.columns, row, width, originX);
     const rowHeight = estimateFieldRowHeight(block, row, width, originX);
     for (const { item, x, width: cellWidth } of cells) {
-      rect(currentPage, pageHeight, x, top, cellWidth, rowHeight, { border, borderWidth: 0.58 });
+      rect(currentPage, pageHeight, x, top, cellWidth, rowHeight, { border, borderWidth: 0.38 });
       drawTextBox(currentPage, font, item.label, x + mm(1), top + mm(0.7), cellWidth - mm(2), mm(4.5), pageHeight, { size: 7.2, color: ink, bold: true, padding: 0.2 });
       if ("type" in item && item.type === "static") continue;
       const field = item as HtmlFormField;
@@ -419,7 +419,7 @@ export async function generateHtmlFormVectorPdf(
       } else if (field.type === "textarea") {
         const innerTop = top + labelHeight;
         const innerHeight = rowHeight - labelHeight - mm(1);
-        rect(currentPage, pageHeight, x + mm(1), innerTop, cellWidth - mm(2), innerHeight, { border, borderWidth: 0.5 });
+        rect(currentPage, pageHeight, x + mm(1), innerTop, cellWidth - mm(2), innerHeight, { border, borderWidth: 0.38 });
         await drawValue(currentPage, fieldValue, field.type, x + mm(1), innerTop, cellWidth - mm(2), innerHeight, 7.5);
       } else if (field.type === "signature") {
         const inputTop = top + labelHeight;
@@ -439,7 +439,7 @@ export async function generateHtmlFormVectorPdf(
   function matrixRowHeight(label: string, width: number) {
     const firstWidth = width * 0.4;
     const lines = wrapText(label, font, 7, firstWidth - mm(2)).length;
-    return Math.max(mm(8), lines * 9 + mm(2));
+    return Math.max(mm(8.5), lines * 9 + mm(2));
   }
 
   function drawMatrixHeader(page: Page, block: Extract<HtmlFormBlock, { type: "matrix" }>, x: number, top: number, width: number) {
@@ -460,12 +460,12 @@ export async function generateHtmlFormVectorPdf(
     const firstWidth = width * 0.4;
     const rest = width - firstWidth;
     const each = rest / block.options.length;
-    rect(page, pageHeight, x, top, firstWidth, height, { border, borderWidth: 0.55 });
+    rect(page, pageHeight, x, top, firstWidth, height, { border, borderWidth: 0.38 });
     drawTextBox(page, font, item.label, x, top, firstWidth, height, pageHeight, { size: 7, color: ink, padding: mm(1), valign: "middle" });
     const marks = readChoiceMarks(values[item.key], block.options);
     block.options.forEach((_, index) => {
       const cellX = x + firstWidth + index * each;
-      rect(page, pageHeight, cellX, top, each, height, { border, borderWidth: 0.55 });
+      rect(page, pageHeight, cellX, top, each, height, { border, borderWidth: 0.38 });
       drawCellMark(page, pageHeight, marks[String(index)], cellX, top, each, height, primary);
     });
     return height;
@@ -490,7 +490,7 @@ export async function generateHtmlFormVectorPdf(
     if (!groups?.length) {
       let offset = x;
       block.columns.forEach((column, index) => {
-        rect(page, pageHeight, offset, top, widths[index]!, h1, { fill: primary, border: white, borderWidth: 0.45 });
+        rect(page, pageHeight, offset, top, widths[index]!, h1, { fill: primary, border: white, borderWidth: 0.35 });
         drawTextBox(page, font, column.label, offset, top, widths[index]!, h1, pageHeight, { size: 6.7, color: white, bold: true, align: "center", valign: "middle", padding: 1 });
         offset += widths[index]!;
       });
@@ -503,7 +503,7 @@ export async function generateHtmlFormVectorPdf(
       const span = Math.min(group.span, block.columns.length - columnOffset);
       const cellWidth = widths.slice(columnOffset, columnOffset + span).reduce((sum, value) => sum + value, 0);
       const cellHeight = group.rowSpan === 2 ? h1 + h2 : h1;
-      rect(page, pageHeight, xOffset, top, cellWidth, cellHeight, { fill: primary, border: white, borderWidth: 0.45 });
+      rect(page, pageHeight, xOffset, top, cellWidth, cellHeight, { fill: primary, border: white, borderWidth: 0.35 });
       drawTextBox(page, font, group.label, xOffset, top, cellWidth, cellHeight, pageHeight, { size: 6.6, color: white, bold: true, align: "center", valign: "middle", padding: 1 });
       xOffset += cellWidth;
       columnOffset += span;
@@ -516,7 +516,7 @@ export async function generateHtmlFormVectorPdf(
         if (group.rowSpan !== 2) for (let local = 0; local < span; local += 1) {
           const column = block.columns[columnIndex + local]!;
           const cellX = colX + widths.slice(columnIndex, columnIndex + local).reduce((sum, value) => sum + value, 0);
-          rect(page, pageHeight, cellX, top + h1, widths[columnIndex + local]!, h2, { fill: primary, border: white, borderWidth: 0.45 });
+          rect(page, pageHeight, cellX, top + h1, widths[columnIndex + local]!, h2, { fill: primary, border: white, borderWidth: 0.35 });
           drawTextBox(page, font, column.label, cellX, top + h1, widths[columnIndex + local]!, h2, pageHeight, { size: 6.3, color: white, bold: true, align: "center", valign: "middle", padding: 0.8 });
         }
         colX += widths.slice(columnIndex, columnIndex + span).reduce((sum, value) => sum + value, 0);
@@ -527,12 +527,12 @@ export async function generateHtmlFormVectorPdf(
   }
 
   function tableRowHeight(block: TableBlock, row: Record<string, unknown>, widths: number[]) {
-    return Math.max(mm(7.5), ...block.columns.map((column, index) => {
+    return Math.max(mm(8.5), ...block.columns.map((column, index) => {
       const value = row[column.key];
-      if (column.type === "checkbox") return mm(7.5);
-      if (column.type === "choice") return Math.max(mm(7.5), optionHeight({ key: column.key, label: column.label, type: "choice", options: column.options || [] }, widths[index]! - mm(2), value, true));
+      if (column.type === "checkbox") return mm(8.5);
+      if (column.type === "choice") return Math.max(mm(8.5), optionHeight({ key: column.key, label: column.label, type: "choice", options: column.options || [] }, widths[index]! - mm(2), value, true));
       if (column.type === "signature" && typeof value === "string" && value.startsWith("data:image/")) return mm(14);
-      return Math.max(mm(7.5), wrapText(typeof value === "string" || typeof value === "number" ? String(value) : "", font, 7, widths[index]! - mm(2)).length * 9 + mm(1));
+      return Math.max(mm(8.5), wrapText(typeof value === "string" || typeof value === "number" ? String(value) : "", font, 7, widths[index]! - mm(3)).length * 9 + mm(2));
     }));
   }
 
@@ -548,7 +548,7 @@ export async function generateHtmlFormVectorPdf(
       const column = block.columns[index]!;
       const cellWidth = widths[index]!;
       const staticLabel = index === 0 && block.rowLabels?.[rowIndex];
-      rect(page, pageHeight, cellX, top, cellWidth, height, { border, borderWidth: 0.55 });
+      rect(page, pageHeight, cellX, top, cellWidth, height, { border, borderWidth: 0.38 });
       if (staticLabel) drawTextBox(page, font, staticLabel, cellX, top, cellWidth, height, pageHeight, { size: 7, color: ink, valign: "middle", padding: mm(1.2) });
       else if (column.type === "checkbox") drawCellMark(page, pageHeight, readMark(row[column.key]), cellX, top, cellWidth, height, primary);
       else if (column.type === "choice") {

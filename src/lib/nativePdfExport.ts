@@ -347,6 +347,43 @@ ${htmlForm ? `
   margin: 0;
   box-shadow: none;
 }
+.native-pdf-root.html-form-document .html-form-matrix,
+.native-pdf-root.html-form-document .html-form-table {
+  border-collapse: collapse !important;
+  border-spacing: 0 !important;
+  table-layout: fixed !important;
+}
+.native-pdf-root.html-form-document .html-form-matrix th,
+.native-pdf-root.html-form-document .html-form-matrix td,
+.native-pdf-root.html-form-document .html-form-table th,
+.native-pdf-root.html-form-document .html-form-table td {
+  box-sizing: border-box !important;
+  border: 1px solid #94a3b8 !important;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+}
+.native-pdf-root.html-form-document .html-form-table tbody tr,
+.native-pdf-root.html-form-document .html-form-matrix tbody tr {
+  min-height: 8.5mm;
+}
+.native-pdf-root.html-form-document .html-form-table tbody th,
+.native-pdf-root.html-form-document .html-form-table tbody td,
+.native-pdf-root.html-form-document .html-form-matrix tbody th,
+.native-pdf-root.html-form-document .html-form-matrix tbody td {
+  height: 8.5mm;
+  min-height: 8.5mm;
+  padding: 2mm 1.5mm;
+  vertical-align: middle !important;
+}
+.native-pdf-root.html-form-document .html-form-field-row {
+  min-height: 12mm;
+}
+.native-pdf-root.html-form-document .html-form-cell {
+  min-height: 12mm;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
 .native-pdf-root.html-form-document .html-form-page + .html-form-page {
   break-before: page;
   page-break-before: always;
