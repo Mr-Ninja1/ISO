@@ -352,7 +352,7 @@ export function HtmlDocumentTemplateRunner({ tenantSlug, templateId, initialAudi
       let blob: Blob;
       let usedLocalRenderer = false;
       if (nativeApp) {
-        if (accessToken && navigator.onLine) {
+        if (accessToken) {
           try {
             blob = await requestPrintQualityPdf({ tenantSlug, templateId, accessToken, values, photoEvidence, orientation });
           } catch {
@@ -366,7 +366,17 @@ export function HtmlDocumentTemplateRunner({ tenantSlug, templateId, initialAudi
         }
       } else {
         if (!accessToken) throw new Error("Your sign-in session is missing. Sign in again, then submit the form to create its PDF.");
-        blob = await requestPrintQualityPdf({ tenantSlug, templateId, accessToken, values, photoEvidence, orientation });
+        try {
+          blob = await requestPrintQualityPdf({ tenantSlug, templateId, accessToken, values, photoEvidence, orientation });
+        } catch (reason) {
+          if (!navigator.onLine) {
+            setStatus("Opening the offline print view...");
+            printHtmlDocumentOffline(printHtml);
+            setStatus("Choose Save as PDF in the print dialog. Your answers remain saved on this device.");
+            return;
+          }
+          throw reason;
+        }
       }
       setCompletedPdf(blob);
       const filename = `${schema.title.replace(/[^a-z0-9-_ ]/gi, "").trim() || "completed-form"}.pdf`;
