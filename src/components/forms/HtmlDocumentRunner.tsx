@@ -2,10 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Download, ImagePlus, Loader2, Plus, RotateCcw, Send, Trash2, X } from "lucide-react";
+import { useAuth } from "@/components/AuthProvider";
 import { NotificationModal } from "@/components/NotificationModal";
 import { HtmlFormView, type HtmlTableValues } from "@/components/forms/HtmlFormView";
 import { dbClearDraft, dbGetDraft, dbPutDraft } from "@/lib/client/formsDb";
-import { downloadSubmittedPdf, saveAndSubmitDocumentPdf } from "@/lib/client/documentPdfSubmissions";
+import { downloadSubmittedPdf, queueDocumentPdfSubmission } from "@/lib/client/documentPdfSubmissions";
+import { upsertCachedAuditRow } from "@/lib/client/auditsListCache";
 import { generateHtmlFormVectorPdf } from "@/lib/htmlFormPdfExport";
 import { compressPhotoEvidence } from "@/lib/photoEvidenceImage";
 import { collectHtmlFormFields } from "@/lib/documents/htmlFormSchema";
@@ -40,6 +42,7 @@ export function HtmlDocumentRunner({
   accessToken: string;
   schema: DocumentTemplateV1;
 }) {
+  const { user } = useAuth();
   const layout = schema.htmlForm;
   const formRef = useRef<HTMLDivElement>(null);
   const photoInputRef = useRef<HTMLInputElement>(null);
@@ -174,7 +177,7 @@ export function HtmlDocumentRunner({
       const blob = await generateHtmlFormVectorPdf(layout, values, tableValues, schema.title, photoEvidence);
       setCompletedPdf(blob);
       const filename = `${schema.title.replace(/[^a-z0-9-_ ]/gi, "").trim() || "completed-form"}.pdf`;
-      const submission = await saveAndSubmitDocumentPdf({
+      const submission = await queueDocumentPdfSubmission({
         tenantSlug,
         templateId,
         templateTitle: schema.title,
@@ -182,10 +185,21 @@ export function HtmlDocumentRunner({
         blob,
         accessToken,
       });
+      const queuedAt = new Date().toISOString();
+      upsertCachedAuditRow(user?.id || null, tenantSlug, {
+        id: `pending:${submission.submissionId}`,
+        status: "SUBMITTED",
+        templateId,
+        createdAt: queuedAt,
+        updatedAt: queuedAt,
+        submittedAt: queuedAt,
+        template: { title: schema.title || "Form" },
+        documentPdf: true,
+        filename,
+        devicePending: true,
+      });
       await dbClearDraft(tenantSlug, templateId, initialAuditId);
-      setSuccessMessage(submission.synced
-        ? "Your completed PDF is saved in Submitted Forms."
-        : "Your form is saved on this device and will appear in Submitted Forms when it syncs after reconnecting.");
+      setSuccessMessage("Your completed PDF is saved on this device and is appearing in Submitted Forms while it syncs.");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not create the completed PDF.");
     } finally {

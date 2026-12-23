@@ -8,6 +8,7 @@ import { RestrictedHtmlPreview } from "@/components/forms/RestrictedHtmlPreview"
 import { apiUrl } from "@/lib/client/apiBase";
 import { buildWorkspaceReturnHref } from "@/lib/client/workspaceNavigation";
 import { writeAuditTemplateCache, writeAuditTemplateCacheDurable, type AuditTemplatePayload } from "@/lib/client/auditTemplateCache";
+import { patchWorkspaceTemplateCaches } from "@/lib/client/workspaceCache";
 import type { AiClarificationQuestion } from "@/lib/ai/types";
 import { MY_FORMS_CATEGORY_FILTER } from "@/lib/workspacePayload";
 import { resolveSourceMimeType } from "@/lib/ai/sourceDocument";
@@ -16,13 +17,13 @@ import { useResolvedTenantSlug } from "@/lib/client/resolveTenantSlug";
 type HtmlPrototype = { title: string; orientation: "portrait" | "landscape"; html: string; warnings: string[] };
 
 function workspaceHref(tenantSlug: string) {
-  return buildWorkspaceReturnHref(tenantSlug, { categoryId: MY_FORMS_CATEGORY_FILTER, refresh: true });
+  return buildWorkspaceReturnHref(tenantSlug, { categoryId: MY_FORMS_CATEGORY_FILTER });
 }
 
 export function DocumentImportClient({ tenantSlug }: { tenantSlug: string }) {
   const router = useRouter();
   const activeTenantSlug = useResolvedTenantSlug(tenantSlug);
-  const { session } = useAuth();
+  const { session, user } = useAuth();
   const token = session?.access_token || "";
   const [file, setFile] = useState<File | null>(null);
   const [htmlPrototype, setHtmlPrototype] = useState<HtmlPrototype | null>(null);
@@ -219,7 +220,16 @@ export function DocumentImportClient({ tenantSlug }: { tenantSlug: string }) {
         template: { id: result.templateId, title: result.title, schema: result.schema, updatedAt: result.updatedAt },
       };
       writeAuditTemplateCache(activeTenantSlug, String(result.templateId), cachePayload);
-      await writeAuditTemplateCacheDurable(activeTenantSlug, String(result.templateId), cachePayload);
+      patchWorkspaceTemplateCaches(user?.id || session?.user?.id || null, activeTenantSlug, {
+        id: String(result.templateId),
+        title: String(result.title || htmlPrototype.title),
+        updatedAt: typeof result.updatedAt === "string" ? result.updatedAt : new Date().toISOString(),
+        categoryId: typeof result.categoryId === "string" ? result.categoryId : null,
+      });
+      // The workspace card can open from the hot cache immediately. Persist the
+      // schema for offline use in the background so IndexedDB latency does not
+      // hold the user on the save screen in the native app.
+      void writeAuditTemplateCacheDurable(activeTenantSlug, String(result.templateId), cachePayload).catch(() => {});
       router.push(workspaceHref(activeTenantSlug));
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not save the document.");

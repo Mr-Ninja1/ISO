@@ -4,12 +4,14 @@ import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } fro
 import SignatureCanvas from "react-signature-canvas";
 import Image from "next/image";
 import { ImagePlus, Loader2, RotateCcw, RotateCw, Send, Trash2 } from "lucide-react";
+import { useAuth } from "@/components/AuthProvider";
 import { NotificationModal } from "@/components/NotificationModal";
 import { sanitizeHtmlForPreview } from "@/components/forms/RestrictedHtmlPreview";
 import { dbClearDraft, dbEnqueueOutbox, dbGetDraft, dbPutDraft } from "@/lib/client/formsDb";
 import { addOfflineSubmittedForm, flushAuditSyncQueue, notifyAuditOutboxChanged } from "@/lib/client/auditSyncQueue";
 import { resolveClientSubmissionId, withClientSubmissionId } from "@/lib/submissionMeta";
 import { writeAuditReportSnapshot } from "@/lib/client/auditReportSnapshot";
+import { upsertCachedAuditRow } from "@/lib/client/auditsListCache";
 import { compressPhotoEvidence } from "@/lib/photoEvidenceImage";
 import { isAppOffline } from "@/lib/client/appOffline";
 import { cropSignatureCanvas, SIGNATURE_CANVAS_PEN } from "@/lib/signatureCanvasProps";
@@ -199,6 +201,7 @@ function HtmlDocumentFrame({ frameRef, html, title, orientation, fields, values,
 }
 
 export function HtmlDocumentTemplateRunner({ tenantSlug, templateId, initialAuditId, accessToken, schema }: Props) {
+  const { user } = useAuth();
   const frameRef = useRef<HTMLIFrameElement | null>(null);
   const [orientation, setOrientation] = useState(schema.orientation);
   const [values, setValues] = useState<FieldValues>({});
@@ -322,7 +325,6 @@ export function HtmlDocumentTemplateRunner({ tenantSlug, templateId, initialAudi
       });
       if (!queued) throw new Error("Could not save this submission on the device. Please try again.");
 
-      notifyAuditOutboxChanged();
       const pendingId = `pending:${queued.id}`;
       writeAuditReportSnapshot(tenantSlug, pendingId, {
         title: schema.title || "Form",
@@ -339,6 +341,18 @@ export function HtmlDocumentTemplateRunner({ tenantSlug, templateId, initialAudi
         templateTitle: schema.title,
         payload,
       });
+      const queuedAt = new Date().toISOString();
+      upsertCachedAuditRow(user?.id || null, tenantSlug, {
+        id: pendingId,
+        status: "SUBMITTED",
+        templateId,
+        createdAt: queuedAt,
+        updatedAt: queuedAt,
+        submittedAt: queuedAt,
+        template: { title: schema.title || "Form" },
+        devicePending: true,
+      });
+      notifyAuditOutboxChanged();
       setSubmitted(true);
       await dbClearDraft(tenantSlug, templateId, initialAuditId);
       setStatus(isAppOffline() || !navigator.onLine || !accessToken ? "Saved on this device. Waiting for a connection to sync." : "Saved on this device. Syncing in the background.");

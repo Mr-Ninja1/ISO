@@ -315,9 +315,11 @@ export function AuditsListClient({
   const activeTenantSlug = useResolvedTenantSlug(tenantSlug);
   const [query, setQuery] = useState(initialQuery);
   const [allRows, setAllRows] = useState<CachedAuditRow[]>(() => {
-    if (rows.length) return rows;
     if (typeof window === "undefined" || !tenantSlug) return rows;
-    return readAuditsListCache(user?.id || null, tenantSlug)?.rows ?? rows;
+    const deviceRows = readAuditsListCache(user?.id || null, tenantSlug)?.rows ?? [];
+    // The server snapshot can be behind a just-submitted form. Paint local rows
+    // in the first render and let background sync reconcile them afterward.
+    return mergeAuditsRows(rows, deviceRows);
   });
   const [syncing, setSyncing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);

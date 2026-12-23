@@ -3,11 +3,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { Download, Loader2, RotateCcw, Send } from "lucide-react";
+import { useAuth } from "@/components/AuthProvider";
 import { NotificationModal } from "@/components/NotificationModal";
 import { dbClearDraft, dbGetDocumentAsset, dbGetDraft, dbPutDocumentAsset, dbPutDraft } from "@/lib/client/formsDb";
 import { apiUrl } from "@/lib/client/apiBase";
 import { isAppOffline } from "@/lib/client/appOffline";
-import { downloadSubmittedPdf, saveAndSubmitDocumentPdf } from "@/lib/client/documentPdfSubmissions";
+import { downloadSubmittedPdf, queueDocumentPdfSubmission } from "@/lib/client/documentPdfSubmissions";
+import { upsertCachedAuditRow } from "@/lib/client/auditsListCache";
 import { stampDocumentPdf } from "@/lib/documents/documentPdfExport";
 import type { DocumentTemplateV1 } from "@/types/documentForms";
 
@@ -47,6 +49,7 @@ export function DocumentRenderer(props: Props) {
 }
 
 function OverlayDocumentRenderer({ tenantSlug, templateId, initialAuditId, accessToken, schema, templateUpdatedAt }: Props) {
+  const { user } = useAuth();
   const [pdfBytes, setPdfBytes] = useState<Uint8Array | null>(null);
   const [values, setValues] = useState<Record<string, unknown>>({});
   const [tableValues, setTableValues] = useState<TableValues>(() => initialTableValues(schema));
@@ -207,7 +210,7 @@ function OverlayDocumentRenderer({ tenantSlug, templateId, initialAuditId, acces
       setCompletedPdf(blob);
       setWarnings(result.warnings);
       const fileName = `${schema.title.replace(/[^a-z0-9-_ ]/gi, "").trim() || "completed-form"}.pdf`;
-      const submission = await saveAndSubmitDocumentPdf({
+      const submission = await queueDocumentPdfSubmission({
         tenantSlug,
         templateId,
         templateTitle: schema.title,
@@ -215,10 +218,21 @@ function OverlayDocumentRenderer({ tenantSlug, templateId, initialAuditId, acces
         blob,
         accessToken,
       });
+      const queuedAt = new Date().toISOString();
+      upsertCachedAuditRow(user?.id || null, tenantSlug, {
+        id: `pending:${submission.submissionId}`,
+        status: "SUBMITTED",
+        templateId,
+        createdAt: queuedAt,
+        updatedAt: queuedAt,
+        submittedAt: queuedAt,
+        template: { title: schema.title || "Form" },
+        documentPdf: true,
+        filename: fileName,
+        devicePending: true,
+      });
       await dbClearDraft(tenantSlug, templateId, initialAuditId);
-      setSuccessMessage(submission.synced
-        ? "Your completed PDF is saved in Submitted Forms."
-        : "Your form is saved on this device and will appear in Submitted Forms when it syncs after reconnecting.");
+      setSuccessMessage("Your completed PDF is saved on this device and is appearing in Submitted Forms while it syncs.");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not create the completed PDF.");
     } finally {
