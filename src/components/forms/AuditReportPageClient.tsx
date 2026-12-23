@@ -4,7 +4,7 @@ import Link from "next/link";
 import dynamic from "next/dynamic";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { Loader2 } from "lucide-react";
+import { Download, Loader2 } from "lucide-react";
 import { PdfGeneratorButton } from "@/components/forms/PdfGeneratorButton";
 import { collectReportEvidencePhotos } from "@/lib/reportEvidence";
 import { useAuth } from "@/components/AuthProvider";
@@ -27,6 +27,9 @@ import { normalizeFormSchema } from "@/lib/normalizeFormSchema";
 import { recommendedPdfOrientationForColumns } from "@/lib/formFieldConstants";
 import { downloadSubmittedPdf, getLocalSubmittedPdfUrl } from "@/lib/client/documentPdfSubmissions";
 import { dbPutPdfSubmission } from "@/lib/client/formsDb";
+import { isHtmlDocumentTemplate, type HtmlDocumentTemplateV1 } from "@/types/htmlDocument";
+import { buildPrintHtml, generateNativeHtmlDocumentPdf, printHtmlDocumentOffline } from "@/lib/documents/htmlDocumentPrint";
+import { isCapacitorNativeApp } from "@/lib/capacitor/runtime";
 
 const SubmittedPdfPreview = dynamic(
   () => import("@/components/forms/SubmittedPdfPreview").then((module) => module.SubmittedPdfPreview),
@@ -69,6 +72,7 @@ export function AuditReportPageClient({
 
   const [audit, setAudit] = useState<AuditReportData | null>(null);
   const [documentPdfUrl, setDocumentPdfUrl] = useState<string | null>(null);
+  const [htmlExporting, setHtmlExporting] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -314,6 +318,92 @@ export function AuditReportPageClient({
           </div>
         )}
         <Link href={buildTenantHref(tenantSlug, "audits")} className="self-start text-sm underline">Back to submitted forms</Link>
+      </div>
+    );
+  }
+
+  if (isHtmlDocumentTemplate(audit.template.schema)) {
+    const htmlSchema = audit.template.schema as HtmlDocumentTemplateV1;
+    const rawValues = audit.payload.__htmlDocumentValues;
+    const values = rawValues && typeof rawValues === "object" && !Array.isArray(rawValues)
+      ? rawValues as Record<string, unknown>
+      : {};
+    const rawPhotos = audit.payload.__htmlDocumentPhotoEvidence;
+    const photos = Array.isArray(rawPhotos) ? rawPhotos.filter((photo): photo is string => typeof photo === "string" && photo.startsWith("data:image/")).slice(0, 8) : [];
+    const orientation = audit.payload.__htmlDocumentOrientation === "landscape" ? "landscape" : htmlSchema.orientation;
+    const previewHtml = buildPrintHtml(htmlSchema, values, orientation, photos);
+    const exportHtmlPdf = async () => {
+      if (htmlExporting) return;
+      setHtmlExporting(true);
+      setError("");
+      try {
+        if (!audit.templateId) throw new Error("This saved form is missing its template reference.");
+        const native = isCapacitorNativeApp();
+        const printHtml = previewHtml;
+        let blob: Blob;
+        if (native) {
+          try {
+            if (!accessToken || offline) throw new Error("Use the device PDF renderer while offline.");
+            const response = await fetch(apiUrl("/api/templates/html-document-render-pdf"), {
+              method: "POST",
+              headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+              body: JSON.stringify({ tenantSlug, templateId: audit.templateId, orientation, values, photoEvidence: photos, schemaSnapshot: htmlSchema }),
+            });
+            if (!response.ok) throw new Error("Print-quality PDF export is unavailable.");
+            blob = await response.blob();
+          } catch {
+            blob = await generateNativeHtmlDocumentPdf(printHtml, htmlSchema.title, orientation);
+          }
+        } else if (accessToken && !offline) {
+          const response = await fetch(apiUrl("/api/templates/html-document-render-pdf"), {
+            method: "POST",
+            headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+            body: JSON.stringify({ tenantSlug, templateId: audit.templateId, orientation, values, photoEvidence: photos, schemaSnapshot: htmlSchema }),
+          });
+          if (!response.ok) {
+            const result = await response.json().catch(() => ({})) as { error?: string };
+            throw new Error(result.error || "Could not create the PDF.");
+          }
+          blob = await response.blob();
+        } else {
+          printHtmlDocumentOffline(printHtml);
+          setError("Choose Save as PDF in the print window to export this form offline.");
+          return;
+        }
+        if (blob.type !== "application/pdf" || blob.size < 5) throw new Error("PDF export returned an invalid file.");
+        await downloadSubmittedPdf(blob, `${htmlSchema.title.replace(/[^a-z0-9-_ ]/gi, "").trim() || "completed-form"}.pdf`);
+      } catch (reason) {
+        setError(reason instanceof Error ? reason.message : "Could not create the PDF.");
+      } finally {
+        setHtmlExporting(false);
+      }
+    };
+
+    return (
+      <div className="flex flex-col gap-4">
+        <ReportSnapshotCacheWriter
+          tenantSlug={tenantSlug}
+          auditId={auditId}
+          title={htmlSchema.title}
+          status={audit.status}
+          createdAt={audit.createdAt}
+          tenantName={audit.tenant.name}
+          templateId={audit.templateId}
+          payload={audit.payload}
+          schema={htmlSchema}
+        />
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div><h1 className="text-lg font-semibold">{htmlSchema.title}</h1><p className="text-xs text-foreground/60">Submitted form data · {new Date(audit.createdAt).toLocaleString()}</p></div>
+          <div className="flex items-center gap-2 print:hidden">
+            <Link href={buildTenantHref(tenantSlug, "audits")} className="inline-flex h-9 items-center rounded-md border border-foreground/20 px-3 text-sm">Back to stored forms</Link>
+            <button type="button" disabled={htmlExporting} onClick={() => void exportHtmlPdf()} className="inline-flex h-9 items-center gap-2 rounded-md bg-foreground px-3 text-sm font-medium text-background disabled:opacity-50">
+              {htmlExporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+              {htmlExporting ? "Creating PDF…" : "Export PDF"}
+            </button>
+          </div>
+        </div>
+        {error ? <p role="alert" className="rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-800">{error}</p> : null}
+        <iframe title={`Submitted ${htmlSchema.title}`} srcDoc={previewHtml} sandbox="allow-same-origin" className="min-h-[70vh] w-full rounded-lg border border-foreground/15 bg-white" />
       </div>
     );
   }

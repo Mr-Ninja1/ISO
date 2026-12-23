@@ -100,36 +100,95 @@ async function driveAccessToken(refreshToken: string) {
 
 async function authorizedDriveFetch(refreshToken: string, url: string, init?: RequestInit) {
   const token = await driveAccessToken(refreshToken);
-  return fetch(url, { ...init, headers: { ...init?.headers, Authorization: `Bearer ${token}` } });
+  return driveFetch(token, url, init);
 }
 
-export type ArchivedAudit = { id: string; tenant_id: string; template_id: string; status: string; created_at: string; updated_at: string; submitted_at: string | null; payload: unknown; template_title: string; template_schema?: unknown };
+async function driveFetch(accessToken: string, url: string, init?: RequestInit) {
+  return fetch(url, { ...init, headers: { ...init?.headers, Authorization: `Bearer ${accessToken}` } });
+}
+
+export type ArchivedAudit = { id: string; tenant_id: string; template_id: string; status: string; created_at: string; updated_at: string; submitted_at: string | null; payload: unknown; template_title: string; template_schema?: unknown; workspace_name?: string };
+
+async function findOrCreateDriveFolder(accessToken: string, name: string, parentId?: string) {
+  const escapedName = name.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+  const parentClause = parentId ? ` and '${parentId}' in parents` : "";
+  const query = `name='${escapedName}' and mimeType='application/vnd.google-apps.folder' and trashed=false${parentClause}`;
+  const lookup = await driveFetch(accessToken, `${DRIVE_API}/files?q=${encodeURIComponent(query)}&spaces=drive&fields=files(id,name)`);
+  const result = await lookup.json().catch(() => ({})) as { files?: Array<{ id: string }> };
+  if (lookup.ok && result.files?.[0]?.id) return result.files[0].id;
+  if (!lookup.ok) throw new Error("Could not inspect Google Drive archive folders.");
+
+  const created = await driveFetch(accessToken, `${DRIVE_API}/files?fields=id,name`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      name,
+      mimeType: "application/vnd.google-apps.folder",
+      ...(parentId ? { parents: [parentId] } : {}),
+    }),
+  });
+  const folder = await created.json().catch(() => ({})) as { id?: string; error?: { message?: string } };
+  if (!created.ok || !folder.id) throw new Error(folder.error?.message || "Could not create a Google Drive archive folder.");
+  return folder.id;
+}
+
+async function formArchiveFolderId(accessToken: string, row: ArchivedAudit) {
+  const rootId = await findOrCreateDriveFolder(accessToken, "ISO Pro Archives");
+  const workspaceName = (row.workspace_name || row.tenant_id).replace(/[\\/:*?"<>|]/g, "_").slice(0, 90) || row.tenant_id;
+  const workspaceId = await findOrCreateDriveFolder(accessToken, workspaceName, rootId);
+  const submittedDate = new Date(row.submitted_at || row.created_at);
+  const yearId = await findOrCreateDriveFolder(accessToken, String(submittedDate.getUTCFullYear()), workspaceId);
+  const monthId = await findOrCreateDriveFolder(accessToken, String(submittedDate.getUTCMonth() + 1).padStart(2, "0"), yearId);
+  return findOrCreateDriveFolder(accessToken, String(submittedDate.getUTCDate()).padStart(2, "0"), monthId);
+}
 
 export async function archiveAudit(supabase: SupabaseClient, tenantId: string, refreshToken: string, row: ArchivedAudit) {
   const checksum = createHash("sha256").update(JSON.stringify(row)).digest("hex");
+  const accessToken = await driveAccessToken(refreshToken);
+  const folderId = await formArchiveFolderId(accessToken, row);
+  const archiveQuery = `appProperties has { key='isoProArchiveId' and value='${row.id}' } and trashed=false`;
+  const previousResponse = await driveFetch(accessToken, `${DRIVE_API}/files?q=${encodeURIComponent(archiveQuery)}&spaces=drive&fields=files(id,appProperties)`);
+  const previousResult = await previousResponse.json().catch(() => ({})) as { files?: Array<{ id: string; appProperties?: Record<string, string> }> };
+  if (!previousResponse.ok) throw new Error("Could not check for an existing Google Drive form backup.");
+  const previous = previousResult.files?.[0];
+  if (previous && previous.appProperties?.isoProArchiveChecksum !== checksum) {
+    throw new Error("A prior Drive archive for this submission has different contents.");
+  }
   const boundary = `iso_${randomBytes(12).toString("hex")}`;
-  const metadata = JSON.stringify({ name: `iso-form-${row.id}.json`, mimeType: "application/json", description: `ISO Pro archived submission ${row.id}` });
-  const body = `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${metadata}\r\n--${boundary}\r\nContent-Type: application/json\r\n\r\n${JSON.stringify({ format: "iso-grid-audit-v1", checksum, audit: row })}\r\n--${boundary}--`;
-  const upload = await authorizedDriveFetch(refreshToken, `${DRIVE_API}/files?fields=id,size,md5Checksum`, {
-    method: "POST", headers: { "Content-Type": `multipart/related; boundary=${boundary}` }, body,
-  });
-  const file = await upload.json() as { id?: string; size?: string; md5Checksum?: string; error?: { message?: string } };
-  if (!upload.ok || !file.id || Number(file.size || 0) === 0) throw new Error(file.error?.message || "Drive archive upload could not be verified");
+  const title = row.template_title.replace(/[\\/:*?"<>|]/g, "_").slice(0, 90) || "Form";
+  const datePrefix = (row.submitted_at || row.created_at).slice(0, 10);
+  let fileId = previous?.id;
+  if (!fileId) {
+    const metadata = JSON.stringify({
+      name: `${datePrefix}_${title}_${row.id}.json`,
+      mimeType: "application/json",
+      description: `ISO Pro form data backup ${row.id}`,
+      parents: [folderId],
+      appProperties: { isoProArchiveId: row.id, isoProArchiveChecksum: checksum },
+    });
+    const body = `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${metadata}\r\n--${boundary}\r\nContent-Type: application/json\r\n\r\n${JSON.stringify({ format: "iso-grid-audit-v1", checksum, audit: row })}\r\n--${boundary}--`;
+    const upload = await driveFetch(accessToken, `${DRIVE_API}/files?fields=id,size,md5Checksum,appProperties`, {
+      method: "POST", headers: { "Content-Type": `multipart/related; boundary=${boundary}` }, body,
+    });
+    const file = await upload.json() as { id?: string; size?: string; md5Checksum?: string; appProperties?: Record<string, string>; error?: { message?: string } };
+    if (!upload.ok || !file.id || Number(file.size || 0) === 0 || file.appProperties?.isoProArchiveChecksum !== checksum) {
+      throw new Error(file.error?.message || "Drive form data backup could not be verified.");
+    }
+    fileId = file.id;
+  }
 
   const { error: manifestError } = await supabase.from("audit_archives").upsert({
     id: row.id, tenant_id: tenantId, template_id: row.template_id, status: row.status,
     created_at: row.created_at, updated_at: row.updated_at, submitted_at: row.submitted_at,
-    template_title: row.template_title, drive_file_id: file.id, checksum_sha256: checksum, archived_at: new Date().toISOString(),
+    template_title: row.template_title, drive_file_id: fileId, checksum_sha256: checksum, archived_at: new Date().toISOString(),
   });
   if (manifestError) {
-    await authorizedDriveFetch(refreshToken, `${DRIVE_API}/files/${file.id}`, { method: "DELETE" });
     throw new Error(`Could not save archive manifest: ${manifestError.message}`);
   }
 
   const { error: deleteError } = await supabase.from("audit_logs").delete().eq("id", row.id).eq("tenant_id", tenantId);
   if (deleteError) {
     await supabase.from("audit_archives").delete().eq("id", row.id);
-    await authorizedDriveFetch(refreshToken, `${DRIVE_API}/files/${file.id}`, { method: "DELETE" });
     throw new Error(`Could not remove archived database row: ${deleteError.message}`);
   }
   return { id: row.id, checksum };

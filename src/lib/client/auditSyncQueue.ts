@@ -19,6 +19,8 @@ import {
   dbMarkOutboxFailed,
 } from "@/lib/client/formsDb";
 import { clearClientSubmissionAttempt, readClientSubmissionId } from "@/lib/submissionMeta";
+import type { FormSchemaV1 } from "@/types/forms";
+import type { HtmlDocumentTemplateV1 } from "@/types/htmlDocument";
 import { OFFLINE_MODE_CHANGED_EVENT } from "@/lib/client/connectivityEvents";
 import { isAppOffline } from "@/lib/client/appOffline";
 import { shouldPauseBackgroundWork, waitForInteractiveNavClear } from "@/lib/client/interactionGate";
@@ -57,6 +59,30 @@ export type OfflineSubmittedForm = {
 };
 
 let flushInFlight: Promise<{ processed: number; remaining: number }> | null = null;
+const drivePayloadBackupRuns = new Map<string, Promise<void>>();
+const drivePayloadBackupPending = new Set<string>();
+
+function queueDrivePayloadBackup(tenantSlug: string, accessToken: string) {
+  if (!tenantSlug || !accessToken || isAppOffline()) return;
+  const current = drivePayloadBackupRuns.get(tenantSlug);
+  if (current) {
+    drivePayloadBackupPending.add(tenantSlug);
+    return;
+  }
+  const request = (async () => {
+    do {
+      drivePayloadBackupPending.delete(tenantSlug);
+      await fetch(apiUrl(`/api/archive/google/status?tenantSlug=${encodeURIComponent(tenantSlug)}`), {
+        method: "POST",
+        headers: { Authorization: `Bearer ${accessToken}` },
+      }).catch(() => undefined);
+    } while (drivePayloadBackupPending.has(tenantSlug));
+  })().finally(() => {
+    drivePayloadBackupRuns.delete(tenantSlug);
+    if (drivePayloadBackupPending.delete(tenantSlug)) queueDrivePayloadBackup(tenantSlug, accessToken);
+  });
+  drivePayloadBackupRuns.set(tenantSlug, request);
+}
 
 function readQueue(): AuditSyncItem[] {
   try {
@@ -263,15 +289,20 @@ async function finalizeSuccessfulSubmit(
   const title = tpl?.title || "Form";
   const payload =
     item.payload && typeof item.payload === "object" && !Array.isArray(item.payload) ? item.payload : {};
+  const schemaSnapshot = payload.__htmlDocumentSchemaSnapshot;
+  const cachedSchema = tpl?.schema;
+  const reportSchema = schemaSnapshot && typeof schemaSnapshot === "object"
+    ? schemaSnapshot
+    : cachedSchema && (!(("format" in cachedSchema)) || cachedSchema.format === "html-document-v1")
+      ? cachedSchema
+      : null;
   writeAuditReportSnapshot(item.tenantSlug, serverAuditId, {
     title,
     status: "SUBMITTED",
     tenantName: tpl?.tenantName || item.tenantSlug,
     templateId: item.templateId,
     payload: payload as Record<string, unknown>,
-    // PDF-first document templates have their own report viewer. Keep structured
-    // audit snapshots limited to the legacy FormSchema shape.
-    schema: tpl?.schema && !("format" in tpl.schema) ? tpl.schema : null,
+    schema: reportSchema as FormSchemaV1 | HtmlDocumentTemplateV1 | null,
   });
   const savedAt = new Date().toISOString();
   const serverRow = {
@@ -355,6 +386,9 @@ async function postQueuedSubmit(
   }
 
   const json = (await res.json().catch(() => ({}))) as { auditId?: string };
+  if (item.mode === "submit" && Object.prototype.hasOwnProperty.call(item.payload, "__htmlDocumentValues")) {
+    queueDrivePayloadBackup(item.tenantSlug, accessToken);
+  }
   return { ok: true as const, auditId: typeof json.auditId === "string" ? json.auditId : "" };
 }
 

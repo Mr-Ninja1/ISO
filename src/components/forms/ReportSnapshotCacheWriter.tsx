@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import type { FormSchemaV1 } from "@/types/forms";
+import type { HtmlDocumentTemplateV1 } from "@/types/htmlDocument";
 import { writeAuditReportSnapshot } from "@/lib/client/auditReportSnapshot";
 
 type SnapshotInput = {
@@ -13,7 +14,7 @@ type SnapshotInput = {
   tenantName: string;
   templateId?: string;
   payload: Record<string, unknown>;
-  schema?: FormSchemaV1 | null;
+  schema?: FormSchemaV1 | HtmlDocumentTemplateV1 | null;
 };
 
 export function ReportSnapshotCacheWriter(data: SnapshotInput) {

@@ -4,6 +4,7 @@
 /** Copy a cached report snapshot to another audit id (e.g. after offline sync). */
 
 import type { FormSchemaV1 } from "@/types/forms";
+import type { HtmlDocumentTemplateV1 } from "@/types/htmlDocument";
 
 export function copyAuditReportSnapshot(tenantSlug: string, fromAuditId: string, toAuditId: string) {
   if (typeof window === "undefined" || !tenantSlug || !fromAuditId || !toAuditId || fromAuditId === toAuditId) {
@@ -32,7 +33,7 @@ export function writeAuditReportSnapshot(
     templateId?: string;
     payload: Record<string, unknown>;
     /** Prefer embedding schema so offline open never depends on IndexedDB. */
-    schema?: FormSchemaV1 | null;
+    schema?: FormSchemaV1 | HtmlDocumentTemplateV1 | null;
   }
 ) {
   if (typeof window === "undefined" || !tenantSlug || !auditId) return;

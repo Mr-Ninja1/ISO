@@ -7,6 +7,7 @@ import { collectTemperatureAlerts } from "@/lib/temperatureMonitoring";
 import { recordActivity } from "@/lib/activityTracker";
 import { persistPhotoEvidenceToBucket } from "@/lib/photoEvidenceStorage";
 import { readClientSubmissionId, withClientSubmissionId } from "@/lib/submissionMeta";
+import { isHtmlDocumentTemplate } from "@/types/htmlDocument";
 
 function getBearerToken(req: Request) {
   const header = req.headers.get("authorization") || req.headers.get("Authorization") || "";
@@ -267,10 +268,13 @@ export async function POST(req: Request) {
     }
 
     const targetAuditId = auditId || `pending_${template.id}_${Date.now()}`;
-    payloadRecord = await persistPhotoEvidenceToBucket(payloadRecord, tenantSlug, targetAuditId);
+    const htmlDocumentSubmission = isHtmlDocumentTemplate((template as { schema?: unknown }).schema);
+    if (!htmlDocumentSubmission) {
+      payloadRecord = await persistPhotoEvidenceToBucket(payloadRecord, tenantSlug, targetAuditId);
+    }
 
     const submitPayload = {
-      ...payload,
+      ...(htmlDocumentSubmission ? payloadRecord : payload),
       __temperatureMeta: temperatureMeta,
       __auditMeta: {
         submittedByUserId: user.id,

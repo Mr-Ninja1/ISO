@@ -4,6 +4,7 @@ import { hasPermission } from "@/lib/roleGate";
 import { createServiceRoleSupabase } from "@/lib/supabase/serviceRole";
 import { decryptArchiveCredential } from "@/lib/googleDriveArchive";
 import { archiveQueuedDocumentPdfs } from "@/lib/runDocumentPdfQueue";
+import { archiveTenantSubmissions } from "@/lib/runGoogleDriveArchival";
 
 async function context(req: Request) {
   const token = getBearerToken(req);
@@ -24,11 +25,13 @@ async function context(req: Request) {
 export async function GET(req: Request) {
   const ctx = await context(req);
   if ("response" in ctx) return ctx.response;
-  const [{ data: integration }, { count }] = await Promise.all([
+  const [{ data: integration }, { count: pdfCount }, { count: formCount }] = await Promise.all([
     ctx.svc.from("tenant_google_drive_archives").select("google_email,connected_at,last_archived_at,last_error").eq("tenant_id", ctx.tenantId).maybeSingle(),
     ctx.svc.from("document_submission_archives").select("id", { count: "exact", head: true }).eq("tenant_id", ctx.tenantId).eq("status", "uploaded"),
+    ctx.svc.from("audit_archives").select("id", { count: "exact", head: true }).eq("tenant_id", ctx.tenantId),
   ]);
-  return NextResponse.json({ connected: Boolean(integration), canManage: hasPermission(ctx.role, "brand.manage"), email: integration?.google_email || null, connectedAt: integration?.connected_at || null, lastArchivedAt: integration?.last_archived_at || null, lastError: integration?.last_error || null, archivedCount: count || 0 });
+  const lastError = String(integration?.last_error || "");
+  return NextResponse.json({ connected: Boolean(integration), requiresReconnect: /invalid_grant|authorization expired|revoked|reconnect/i.test(lastError), canManage: hasPermission(ctx.role, "brand.manage"), email: integration?.google_email || null, connectedAt: integration?.connected_at || null, lastArchivedAt: integration?.last_archived_at || null, lastError: integration?.last_error || null, archivedCount: formCount || 0, archivedPdfCount: pdfCount || 0 });
 }
 
 export async function POST(req: Request) {
@@ -40,6 +43,7 @@ export async function POST(req: Request) {
   if (integrationError) return NextResponse.json({ error: integrationError.message }, { status: 500 });
   if (!integration?.refresh_token_encrypted) return NextResponse.json({ error: "Connect Google Drive before archiving submitted forms." }, { status: 409 });
   try {
+    const formResult = await archiveTenantSubmissions(ctx.svc, ctx.tenantId, 365);
     const pdfResult = await archiveQueuedDocumentPdfs(
       ctx.svc,
       ctx.tenantId,
@@ -47,15 +51,14 @@ export async function POST(req: Request) {
       undefined,
       { includeRecent: true },
     );
-    const lastError = pdfResult.failed
-      ? `${pdfResult.failed} submitted PDF upload(s) failed: ${pdfResult.errors[0] || "They remain queued for retry."}`
-      : null;
+    const lastError = pdfResult.failed ? `${pdfResult.failed} legacy PDF upload(s) failed: ${pdfResult.errors[0] || "They remain queued for retry."}` : null;
     await ctx.svc.from("tenant_google_drive_archives").update({
       last_archived_at: new Date().toISOString(),
       last_error: lastError,
     }).eq("tenant_id", ctx.tenantId);
     return NextResponse.json({
       ok: true,
+      archived: formResult.archived,
       uploadedPdfs: pdfResult.uploaded,
       failedPdfs: pdfResult.failed,
       queuedPdfs: pdfResult.queued,

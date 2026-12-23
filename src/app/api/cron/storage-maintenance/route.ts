@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createServiceRoleSupabase } from "@/lib/supabase/serviceRole";
 import { archiveQueuedDocumentPdfs } from "@/lib/runDocumentPdfQueue";
 import { decryptArchiveCredential } from "@/lib/googleDriveArchive";
+import { archiveTenantSubmissions } from "@/lib/runGoogleDriveArchival";
 
 function authorizeCron(req: Request): boolean {
   const secret = (process.env.CRON_SECRET || "").trim();
@@ -37,17 +38,18 @@ export async function POST(req: Request) {
 
     const { data: connectedTenants } = await svc.from("tenant_google_drive_archives")
       .select("tenant_id,refresh_token_encrypted,last_archived_at").order("connected_at", { ascending: true });
-    const driveArchival: Array<{ tenantId: string; documentPdfs?: number; queuedDocumentPdfs?: number; error?: string }> = [];
+    const driveArchival: Array<{ tenantId: string; formPackages?: number; queuedFormPackages?: number; legacyPdfs?: number; queuedLegacyPdfs?: number; error?: string }> = [];
     for (const connected of connectedTenants || []) {
       const tenantId = connected.tenant_id as string;
       const lastRun = connected.last_archived_at ? new Date(connected.last_archived_at as string).getTime() : 0;
-      if (lastRun && Date.now() - lastRun < 7 * 24 * 60 * 60 * 1000) continue;
+      if (lastRun && Date.now() - lastRun < 24 * 60 * 60 * 1000) continue;
       try {
-        const documentPdfs = await archiveQueuedDocumentPdfs(svc, tenantId, decryptArchiveCredential(connected.refresh_token_encrypted as string));
-        if (documentPdfs.failed === 0) {
+        const formPackages = await archiveTenantSubmissions(svc, tenantId, 365);
+        const legacyPdfs = await archiveQueuedDocumentPdfs(svc, tenantId, decryptArchiveCredential(connected.refresh_token_encrypted as string));
+        if (formPackages.archived >= 0 && legacyPdfs.failed === 0) {
           await svc.from("tenant_google_drive_archives").update({ last_archived_at: new Date().toISOString(), last_error: null }).eq("tenant_id", tenantId);
         }
-        driveArchival.push({ tenantId, documentPdfs: documentPdfs.uploaded, queuedDocumentPdfs: documentPdfs.failed });
+        driveArchival.push({ tenantId, formPackages: formPackages.archived, legacyPdfs: legacyPdfs.uploaded, queuedLegacyPdfs: legacyPdfs.failed });
       } catch (error: unknown) {
         const message = error instanceof Error ? error.message : "Google Drive archival failed";
         await svc.from("tenant_google_drive_archives").update({ last_error: message }).eq("tenant_id", tenantId);

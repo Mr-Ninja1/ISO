@@ -123,7 +123,13 @@ export async function GET(req: Request) {
       try {
         const restored = await loadArchivedAudit(decryptArchiveCredential(integration.refresh_token_encrypted as string), archive.drive_file_id as string, archive.checksum_sha256 as string);
         const { data: archivedTemplate } = await sb.from("form_templates").select("title,schema").eq("id", archive.template_id).maybeSingle();
-        resolvedRow = { ...restored, form_templates: archivedTemplate || { title: restored.template_title || archive.template_title, schema: restored.template_schema || null } };
+        resolvedRow = {
+          ...restored,
+          form_templates: {
+            title: restored.template_title || archivedTemplate?.title || archive.template_title,
+            schema: restored.template_schema || archivedTemplate?.schema || null,
+          },
+        };
         archiveMeta = { archived: true, archivedAt: archive.created_at };
       } catch (error) {
         const message = error instanceof Error ? error.message : "Could not retrieve archived form";
@@ -141,7 +147,10 @@ export async function GET(req: Request) {
 
     const templateTitle =
       typeof templateRow?.title === "string" && templateRow.title.trim() ? templateRow.title : "Form";
-    const templateSchema = templateRow?.schema ?? null;
+    const payloadRecord = mapped.payload && typeof mapped.payload === "object" && !Array.isArray(mapped.payload)
+      ? mapped.payload as Record<string, unknown>
+      : {};
+    const templateSchema = payloadRecord.__htmlDocumentSchemaSnapshot ?? templateRow?.schema ?? null;
 
     return NextResponse.json({
       audit: {

@@ -7,7 +7,7 @@ import { useAuth } from "@/components/AuthProvider";
 import { apiUrl } from "@/lib/client/apiBase";
 import { isCapacitorNativeApp } from "@/lib/capacitor/runtime";
 
-type DriveStatus = { connected: boolean; canManage: boolean; email: string | null; lastArchivedAt: string | null; lastError: string | null; archivedCount: number };
+type DriveStatus = { connected: boolean; requiresReconnect?: boolean; canManage: boolean; email: string | null; lastArchivedAt: string | null; lastError: string | null; archivedCount: number; archivedPdfCount?: number };
 
 export function GoogleDriveArchiveSettings({ tenantSlug }: { tenantSlug: string }) {
   const { session } = useAuth();
@@ -28,7 +28,7 @@ export function GoogleDriveArchiveSettings({ tenantSlug }: { tenantSlug: string 
 
   useEffect(() => {
     const result = new URLSearchParams(window.location.search).get("drive");
-    if (result) setMessage(result === "connected" ? "Google Drive connected. Archiving will run during scheduled maintenance." : result === "denied" ? "Google Drive access was cancelled." : "Google Drive could not be connected. Check the server configuration and try again.");
+    if (result) setMessage(result === "connected" ? "Google Drive connected for this workspace. Submitted form data will back up there." : result === "denied" ? "Google Drive access was cancelled." : "Google Drive could not be connected. Check the server configuration and try again.");
   }, []);
 
   async function request(path: string, init: RequestInit = {}) {
@@ -86,15 +86,15 @@ export function GoogleDriveArchiveSettings({ tenantSlug }: { tenantSlug: string 
     setBusy(true); setMessage("");
     try {
       const result = await request(`/api/archive/google/status?tenantSlug=${encodeURIComponent(tenantSlug)}`, { method: "POST" });
-      const legacyCount = Number(result.archived || 0);
+      const formCount = Number(result.archived || 0);
       const uploadedPdfs = Number(result.uploadedPdfs || 0);
       const failedPdfs = Number(result.failedPdfs || 0);
       const outcomes = [
-        legacyCount ? `${legacyCount} older form${legacyCount === 1 ? "" : "s"}` : "",
+        formCount ? `${formCount} form data backup${formCount === 1 ? "" : "s"}` : "",
         uploadedPdfs ? `${uploadedPdfs} submitted PDF${uploadedPdfs === 1 ? "" : "s"}` : "",
       ].filter(Boolean);
       setMessage([
-        outcomes.length ? `Backed up ${outcomes.join(" and ")} to Google Drive.` : "No submitted PDFs were waiting for backup.",
+        outcomes.length ? `Backed up ${outcomes.join(" and ")} to Google Drive.` : "No submitted forms were waiting for backup.",
         failedPdfs ? `${failedPdfs} PDF${failedPdfs === 1 ? " was" : "s were"} not uploaded and will retry. ${Array.isArray(result.pdfErrors) ? result.pdfErrors[0] || "" : ""}` : "",
       ].filter(Boolean).join(" "));
       await load();
@@ -107,27 +107,28 @@ export function GoogleDriveArchiveSettings({ tenantSlug }: { tenantSlug: string 
     <section className="rounded-xl border border-foreground/15 bg-background p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <div className="flex items-center gap-2"><GoogleDriveMark className="h-6 w-6" /><h3 className="text-sm font-semibold">Google Drive PDF backup</h3></div>
-          <p className="mt-1 max-w-2xl text-xs text-foreground/65">Submitted PDFs remain in ISO Pro for at least one week, then are backed up to the connected workspace Drive during the weekly run. After Drive confirms the upload, the temporary server copy is removed. You can open or download each PDF directly from Drive.</p>
+          <div className="flex items-center gap-2"><GoogleDriveMark className="h-6 w-6" /><h3 className="text-sm font-semibold">Google Drive form data backup</h3></div>
+          <p className="mt-1 max-w-2xl text-xs text-foreground/65">Submitted form data, its template version, signatures and evidence are backed up to this workspace Drive. Backups are organised by workspace and submission date. After Drive confirms a backup, ISO Pro keeps a small index so members can restore it on another device. PDF export remains a separate download.</p>
         </div>
         <button type="button" onClick={() => void load()} className="inline-flex h-8 items-center gap-1 rounded-md border border-foreground/15 px-2 text-xs"><RefreshCw className="h-3 w-3" />Refresh</button>
       </div>
       {!status ? <div className="mt-4 flex items-center gap-2 text-xs text-foreground/60"><Loader2 className="h-4 w-4 animate-spin" />Loading archive status…</div> : (
         <>
           <div className="mt-4 flex flex-wrap items-center gap-3 text-xs">
-            <span className={status.connected ? "text-emerald-700" : "text-amber-700"}>{status.connected ? `Connected${status.email ? ` as ${status.email}` : ""}` : "Not connected"}</span>
-            <span className="text-foreground/55">{status.archivedCount} PDFs backed up</span>
+            <span className={status.connected && !status.requiresReconnect ? "text-emerald-700" : "text-amber-700"}>{status.requiresReconnect ? `Reconnect required${status.email ? ` for ${status.email}` : ""}` : status.connected ? `Connected${status.email ? ` as ${status.email}` : ""}` : "Not connected"}</span>
+            <span className="text-foreground/55">{status.archivedCount} form packages backed up</span>
+            {status.archivedPdfCount ? <span className="text-foreground/55">{status.archivedPdfCount} legacy PDFs backed up</span> : null}
             {status.lastArchivedAt ? <span className="text-foreground/55">Last backup {new Date(status.lastArchivedAt).toLocaleString()}</span> : null}
           </div>
           <div className="mt-4 flex flex-wrap items-end gap-3">
-            {status.connected ? <button type="button" disabled={busy || !status.canManage} onClick={() => void disconnect()} className="h-9 rounded-md border border-foreground/20 px-3 text-xs font-medium disabled:opacity-50">Disconnect Drive</button> : <button type="button" disabled={busy || !status.canManage} onClick={() => void connect()} className="h-9 rounded-md bg-[var(--hse-teal)] px-3 text-xs font-semibold text-white disabled:opacity-50">Connect Google Drive</button>}
-            {status.connected ? <button type="button" disabled={busy || !status.canManage} onClick={() => void archiveNow()} className="h-9 rounded-md border border-foreground/20 px-3 text-xs font-medium disabled:opacity-50">Back up queued PDFs now</button> : null}
+            {status.connected ? <><button type="button" disabled={busy || !status.canManage} onClick={() => void disconnect()} className="h-9 rounded-md border border-foreground/20 px-3 text-xs font-medium disabled:opacity-50">Disconnect Drive</button>{status.requiresReconnect ? <button type="button" disabled={busy || !status.canManage} onClick={() => void connect()} className="h-9 rounded-md bg-[var(--hse-teal)] px-3 text-xs font-semibold text-white disabled:opacity-50">Reconnect Drive</button> : null}</> : <button type="button" disabled={busy || !status.canManage} onClick={() => void connect()} className="h-9 rounded-md bg-[var(--hse-teal)] px-3 text-xs font-semibold text-white disabled:opacity-50">Connect Google Drive</button>}
+            {status.connected ? <button type="button" disabled={busy || !status.canManage} onClick={() => void archiveNow()} className="h-9 rounded-md border border-foreground/20 px-3 text-xs font-medium disabled:opacity-50">Back up waiting forms now</button> : null}
           </div>
-          {status.lastError ? <p className="mt-3 rounded-md bg-amber-50 p-2 text-xs text-amber-900">Last backup error: {status.lastError}. PDFs stay queued in ISO Pro until Drive confirms the upload.</p> : null}
+          {status.lastError ? <p className="mt-3 rounded-md bg-amber-50 p-2 text-xs text-amber-900">Last backup error: {status.lastError}. Form data stays in ISO Pro and retries until Drive confirms the backup.</p> : null}
         </>
       )}
       {message ? <p className="mt-3 text-xs text-foreground/70">{message}</p> : null}
-      <p className="mt-3 text-[11px] text-foreground/50">New submissions upload to Drive immediately when connected. Queued PDFs retry during scheduled maintenance. Google OAuth credentials and the token encryption key must be configured on the server.</p>
+      <p className="mt-3 text-[11px] text-foreground/50">Drive is connected to the workspace, so members signed in on another device use the same backup. New HTML form data syncs after submission; failed backups retry during daily maintenance. Google OAuth credentials and the token encryption key must be configured on the server.</p>
     </section>
   );
 }

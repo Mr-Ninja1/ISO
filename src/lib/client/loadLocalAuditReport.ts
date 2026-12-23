@@ -6,6 +6,7 @@ import { getOfflineSubmittedForms } from "@/lib/client/auditSyncQueue";
 import { readAuditTemplateCache } from "@/lib/client/auditTemplateCache";
 import { dbGetTemplate, dbGetPdfSubmission, dbListOutbox } from "@/lib/client/formsDb";
 import type { FormSchemaV1 } from "@/types/forms";
+import type { HtmlDocumentTemplateV1 } from "@/types/htmlDocument";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -26,12 +27,12 @@ export function parseReportSnapshotFromLocalStorage(tenantSlug: string, auditId:
       tenantName?: string;
       templateId?: string | null;
       payload?: Record<string, unknown>;
-      schema?: FormSchemaV1 | null;
+      schema?: FormSchemaV1 | HtmlDocumentTemplateV1 | null;
     };
     if (!parsed?.payload || typeof parsed.payload !== "object" || Array.isArray(parsed.payload)) return null;
     const schema =
       parsed.schema && typeof parsed.schema === "object" && !Array.isArray(parsed.schema)
-        ? (parsed.schema as FormSchemaV1)
+        ? (parsed.schema as FormSchemaV1 | HtmlDocumentTemplateV1)
         : null;
     return {
       id: auditId,
@@ -85,7 +86,7 @@ export async function buildReportFromDeviceStores(tenantSlug: string, auditId: s
         createdAt: new Date(pdf.createdAt).toISOString(),
         payload: {},
         tenant: { name: template?.tenantName || tenantSlug, slug: tenantSlug, logoUrl: template?.tenantLogoUrl ?? null },
-        template: { title: pdf.templateTitle || template?.title || "Form", schema: template?.schema && !("format" in template.schema) ? template.schema : null },
+        template: { title: pdf.templateTitle || template?.title || "Form", schema: template?.schema && (!("format" in template.schema) || template.schema.format === "html-document-v1") ? template.schema as FormSchemaV1 | HtmlDocumentTemplateV1 : null },
         templateId: pdf.templateId,
         documentPdf: true,
         documentFilename: pdf.filename,
@@ -113,7 +114,7 @@ export async function buildReportFromDeviceStores(tenantSlug: string, auditId: s
         createdAt: new Date(item.createdAt).toISOString(),
         payload: item.payload && typeof item.payload === "object" && !Array.isArray(item.payload) ? item.payload : {},
         tenant: { name: tpl?.tenantName || tenantSlug, slug: tenantSlug, logoUrl: tpl?.tenantLogoUrl ?? null },
-        template: { title: tpl?.title || "Form", schema: tpl?.schema && !("format" in tpl.schema) ? tpl.schema : null },
+        template: { title: tpl?.title || "Form", schema: tpl?.schema && (!("format" in tpl.schema) || tpl.schema.format === "html-document-v1") ? tpl.schema as FormSchemaV1 | HtmlDocumentTemplateV1 : null },
         templateId: item.templateId,
       };
     }
@@ -133,7 +134,7 @@ export async function buildReportFromDeviceStores(tenantSlug: string, auditId: s
         payload:
           form.payload && typeof form.payload === "object" && !Array.isArray(form.payload) ? form.payload : {},
         tenant: { name: tpl?.tenantName || tenantSlug, slug: tenantSlug, logoUrl: tpl?.tenantLogoUrl ?? null },
-        template: { title: form.templateTitle || tpl?.title || "Form", schema: tpl?.schema && !("format" in tpl.schema) ? tpl.schema : null },
+        template: { title: form.templateTitle || tpl?.title || "Form", schema: tpl?.schema && (!("format" in tpl.schema) || tpl.schema.format === "html-document-v1") ? tpl.schema as FormSchemaV1 | HtmlDocumentTemplateV1 : null },
         templateId: form.templateId,
       };
     }
@@ -157,7 +158,7 @@ export async function enrichReportWithCachedTemplateSchema(
       ...audit,
       template: {
         title: audit.template.title || cached.template.title,
-        schema: cached.template.schema as FormSchemaV1,
+        schema: cached.template.schema as FormSchemaV1 | HtmlDocumentTemplateV1,
       },
     };
   }
@@ -169,7 +170,7 @@ export async function enrichReportWithCachedTemplateSchema(
       ...audit,
       template: {
         title: audit.template.title || tpl.title,
-        schema: tpl.schema as FormSchemaV1,
+        schema: tpl.schema as FormSchemaV1 | HtmlDocumentTemplateV1,
       },
     };
   } catch {
