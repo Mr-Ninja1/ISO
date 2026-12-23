@@ -4,6 +4,7 @@ import { authorizeDocumentRequest } from "@/lib/documents/documentRequestAuth";
 import { isDocumentTemplate } from "@/types/documentForms";
 import { isHtmlDocumentTemplate } from "@/types/htmlDocument";
 import { createServiceRoleSupabase } from "@/lib/supabase/serviceRole";
+import { decryptArchiveCredential, uploadCompletedPdfToDrive } from "@/lib/googleDriveArchive";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -41,14 +42,57 @@ export async function POST(req: Request) {
     if (!service) return NextResponse.json({ error: "Server storage is not configured." }, { status: 503 });
     const fileHash = createHash("sha256").update(bytes).digest("hex");
     const submissionId = requestedSubmissionId || randomUUID();
-    if (requestedSubmissionId) {
-      const { data: existing } = await service.from("document_submission_archives")
-        .select("id,status,sha256,filename")
-        .eq("id", submissionId).eq("tenant_id", auth.tenant.id).maybeSingle();
-      if (existing) {
-        if (existing.sha256 !== fileHash) return NextResponse.json({ error: "This submission ID is already used by a different PDF." }, { status: 409 });
-        return NextResponse.json({ ok: true, status: existing.status === "uploaded" ? "uploaded" : "queued", submissionId, filename: existing.filename || filename }, { status: existing.status === "uploaded" ? 200 : 202 });
+    const { data: existing, error: existingError } = await service.from("document_submission_archives")
+      .select("id,status,sha256,filename,storage_key,drive_file_id")
+      .eq("id", submissionId).eq("tenant_id", auth.tenant.id).maybeSingle();
+    if (existingError) return NextResponse.json({ error: "Could not check this submission status." }, { status: 503 });
+    if (existing && existing.sha256 !== fileHash) {
+      return NextResponse.json({ error: "This submission ID is already used by a different PDF." }, { status: 409 });
+    }
+    if (existing?.status === "uploaded") {
+      return NextResponse.json({ ok: true, status: "uploaded", submissionId, filename: existing.filename || filename }, { status: 200 });
+    }
+
+    const { data: driveIntegration, error: driveIntegrationError } = await service.from("tenant_google_drive_archives")
+      .select("refresh_token_encrypted").eq("tenant_id", auth.tenant.id).maybeSingle();
+    if (driveIntegrationError) return NextResponse.json({ error: "Could not check Google Drive connection." }, { status: 503 });
+
+    if (driveIntegration?.refresh_token_encrypted) {
+      const refreshToken = decryptArchiveCredential(driveIntegration.refresh_token_encrypted as string);
+      const driveFile = await uploadCompletedPdfToDrive(refreshToken, filename, bytes, submissionId);
+      const metadata = {
+        status: "uploaded",
+        storage_key: null,
+        drive_file_id: driveFile.fileId,
+        filename: driveFile.filename,
+        sha256: fileHash,
+        uploaded_at: new Date().toISOString(),
+        last_error: null,
+      };
+      const { error: manifestError } = existing
+        ? await service.from("document_submission_archives").update(metadata).eq("id", submissionId).eq("tenant_id", auth.tenant.id)
+        : await service.from("document_submission_archives").insert({
+          id: submissionId,
+          tenant_id: auth.tenant.id,
+          template_id: templateId,
+          submitted_by: auth.user.id,
+          ...metadata,
+        });
+      if (manifestError) {
+        // Retrying with the same submission ID finds the same Drive file.
+        console.error("Could not record Drive PDF submission", { submissionId, tenantId: auth.tenant.id, message: manifestError.message });
+        return NextResponse.json({ error: "The PDF reached Google Drive, but its submission record could not be updated. Retry sync to finish recording it." }, { status: 503 });
       }
+      if (existing?.storage_key) {
+        // Remove any older queued copy after the Drive copy and metadata are confirmed.
+        await service.storage.from("document-submissions").remove([existing.storage_key]).catch(() => undefined);
+      }
+      return NextResponse.json({ ok: true, status: "uploaded", submissionId, filename: driveFile.filename, driveFileId: driveFile.fileId }, { status: 200 });
+    }
+
+    // Keep the existing private-storage queue for tenants that have not connected Drive.
+    if (existing) {
+      return NextResponse.json({ ok: true, status: "queued", submissionId, filename: existing.filename || filename }, { status: 202 });
     }
     const storageKey = `${auth.tenant.id}/submissions/${submissionId}.pdf`;
     const { error: storeError } = await service.storage.from("document-submissions").upload(storageKey, bytes, {
