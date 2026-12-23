@@ -343,12 +343,6 @@ export function HtmlDocumentTemplateRunner({ tenantSlug, templateId, initialAudi
     try {
       const printHtml = buildPrintHtml(schema, values, orientation, photoEvidence);
       const nativeApp = isCapacitorNativeApp();
-      if (!nativeApp && !navigator.onLine) {
-        setStatus("Opening the offline print view…");
-        printHtmlDocumentOffline(printHtml);
-        setStatus("Choose Save as PDF in the print dialog. Your form answers remain saved on this device; the browser keeps PDF files created from its print dialog outside the app’s submission queue.");
-        return;
-      }
       let blob: Blob;
       let usedLocalRenderer = false;
       if (nativeApp) {
