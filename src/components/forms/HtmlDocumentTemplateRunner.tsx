@@ -25,6 +25,22 @@ type Props = {
 
 type FieldValues = Record<string, unknown>;
 
+const pdfRendererWarmups = new Map<string, Promise<void>>();
+
+function warmRemotePdfRenderer(input: { tenantSlug: string; templateId: string; accessToken: string }) {
+  const key = `${input.tenantSlug}:${input.templateId}`;
+  const current = pdfRendererWarmups.get(key);
+  if (current) return current;
+  const request = fetch(apiUrl("/api/templates/html-document-render-pdf"), {
+    method: "POST",
+    headers: { Authorization: `Bearer ${input.accessToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ tenantSlug: input.tenantSlug, templateId: input.templateId, warmOnly: true }),
+    cache: "no-store",
+  }).then(() => undefined).catch(() => undefined).finally(() => pdfRendererWarmups.delete(key));
+  pdfRendererWarmups.set(key, request);
+  return request;
+}
+
 function isSignatureField(field: HtmlDocumentTemplateV1["fields"][number] | undefined) {
   if (!field) return false;
   if (field.type === "signature") return true;
@@ -233,6 +249,11 @@ export function HtmlDocumentTemplateRunner({ tenantSlug, templateId, initialAudi
   const photoInputRef = useRef<HTMLInputElement | null>(null);
   const signatureCanvasRef = useRef<SignatureCanvas | null>(null);
   const submitGuardRef = useRef(false);
+
+  useEffect(() => {
+    if (isCapacitorNativeApp() || !accessToken || !navigator.onLine) return;
+    void warmRemotePdfRenderer({ tenantSlug, templateId, accessToken });
+  }, [tenantSlug, templateId, accessToken]);
 
   useEffect(() => {
     let active = true;

@@ -52,6 +52,11 @@ function getBrowser() {
   return shared.__isoDocumentPdfBrowser;
 }
 
+/** Start Chromium while the user is completing the form, not after Submit. */
+export async function warmHtmlDocumentPdfRenderer() {
+  await getBrowser();
+}
+
 export async function renderHtmlDocumentPdf(input: {
   html: string;
   orientation: "portrait" | "landscape";
