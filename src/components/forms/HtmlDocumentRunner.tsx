@@ -212,7 +212,7 @@ export function HtmlDocumentRunner({
   if (!layout) return <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">This rebuilt form is missing its layout description.</div>;
   const completedFilename = `${schema.title.replace(/[^a-z0-9-_ ]/gi, "").trim() || "completed-form"}.pdf`;
   return <div className="mx-auto flex w-full max-w-6xl flex-col gap-3 pb-24 sm:pb-6">
-    <div className="sticky top-0 z-20 flex items-center justify-between rounded-lg border border-foreground/15 bg-background/95 px-3 py-2 shadow-sm backdrop-blur">
+    <div className="html-form-action-toolbar sticky z-20 flex items-center justify-between rounded-lg border border-foreground/15 bg-background/95 px-3 py-2 shadow-sm backdrop-blur">
       <div><h1 className="text-sm font-semibold">{schema.title}</h1><p className="text-xs text-foreground/60">{process.env.NODE_ENV !== "production" ? "Local vector test · upload paused" : "Draft saves on this device"}</p></div>
       <div className="flex items-center gap-2">
       <div className="relative">

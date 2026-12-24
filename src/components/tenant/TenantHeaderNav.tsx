@@ -40,10 +40,10 @@ export function TenantHeaderNav({ tenantSlug }: { tenantSlug: string }) {
         Workspace
       </SoftNavLink>
       <HeaderKebabMenu label="More navigation" menuClassName="w-52">
-        <HeaderMenuItem href={auditsHref} className={onAudits ? "bg-foreground text-background" : ""} onClick={(e) => { e.preventDefault(); go(auditsHref); }}>
+        <HeaderMenuItem href={auditsHref} className={`hidden sm:flex ${onAudits ? "bg-foreground text-background" : ""}`} onClick={(e) => { e.preventDefault(); go(auditsHref); }}>
           Saved forms
         </HeaderMenuItem>
-        <HeaderMenuItem href={workspaceHref} className={onWorkspace ? "bg-foreground text-background" : ""} onClick={(e) => { e.preventDefault(); go(workspaceHref); }}>
+        <HeaderMenuItem href={workspaceHref} className={`hidden sm:flex ${onWorkspace ? "bg-foreground text-background" : ""}`} onClick={(e) => { e.preventDefault(); go(workspaceHref); }}>
           Workspace
         </HeaderMenuItem>
         {caps.canSeeAdminRoutes ? (

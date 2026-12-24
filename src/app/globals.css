@@ -2025,19 +2025,62 @@ body {
 .html-form-signature-actions span { flex: 1; }
 .html-form-signature-actions button:last-child { border-color: #0f172a; background: #0f172a; color: white; }
 
+/* Leave room for the workspace header so the form controls stay visible below it. */
+.tenant-shell .html-form-action-toolbar { top: calc(env(safe-area-inset-top) + 4.5rem); }
+
 @media (max-width: 640px) {
-    .html-form-page { width: 100%; min-height: 0; padding: 16px 12px; font-size: 9pt; }
-    .html-form-page-landscape { flex: 0 1 297mm; width: min(297mm, 100%); max-width: 100%; min-height: 0; aspect-ratio: 297 / 210; }
+    .html-form-page { width: 100%; min-height: 0; padding: 16px 12px; font-size: 10pt; }
+    /* Keep landscape documents readable and scroll vertically on phones. */
+    .html-form-page-landscape { flex: 0 0 auto; width: 100%; max-width: 100%; min-height: 0; aspect-ratio: auto; }
     .html-form-brand h1 { font-size: 12pt; }
     .html-form-doc-meta { min-width: 27mm; padding: 5px; font-size: 6.5pt; }
     .html-form-header-with-identity { grid-template-columns: 28% minmax(0, 1fr) auto; }
     .html-form-header-identity { gap: 1mm; padding: 3px; }
     .html-form-header-identity .html-form-organization { font-size: 5.5pt; }
     .html-form-header-title h1 { font-size: 12pt; }
-    .html-form-cell { min-height: 36px; padding: 3px; }
+    .html-form-cell { min-height: 42px; padding: 5px; }
     .html-form-matrix th, .html-form-matrix td, .html-form-table th, .html-form-table td { padding: 2px; }
     .html-form-matrix-heading { font-size: 6pt; }
     .html-form-split { grid-template-columns: minmax(0, 1fr) !important; gap: 0; }
+    .html-form-table-wrap, .html-form-matrix-wrap { max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
+    .html-form-table, .html-form-matrix { min-width: 460px; }
+    .html-form-input, .html-form-table td input, .html-form-table td textarea { min-height: 42px; padding: 7px 6px; font-size: 16px; }
+    .html-form-table td textarea { min-height: 68px; }
+    .html-form-option-button { min-height: 40px; padding: 6px; }
+    .html-form-mark-box { width: 22px; height: 22px; }
+    .html-form-signature-canvas { height: min(42vh, 240px); }
+}
+
+/* Phone-first workspace spacing and controls. Keep a 16px input font so iOS
+   focuses fields without zooming the entire page. */
+@media (max-width: 640px) {
+    html, body { max-width: 100%; overflow-x: clip; }
+    #tenant-header-actions:empty { display: none; }
+    .tenant-shell > div.mx-auto { gap: 0.65rem; padding: 0.5rem; }
+    .tenant-shell > div.mx-auto > header { border-radius: 1rem; }
+    .tenant-shell > div.mx-auto > header > div:nth-child(2) { gap: 0.5rem; padding: 0.65rem; }
+    .tenant-shell main { min-width: 0; gap: 1rem; border-radius: 1rem; padding: 0.75rem; padding-bottom: 5.5rem; }
+    .tenant-shell main > * { min-width: 0; max-width: 100%; }
+    input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+    select,
+    textarea { max-width: 100%; font-size: 16px; }
+    input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+    select { min-height: 44px; }
+    textarea { min-height: 88px; }
+    button, [role="button"] { touch-action: manipulation; }
+    .workspace-shell .max-w-7xl.p-6 { padding: 1rem; }
+    .tenant-shell nav[aria-label="Main navigation"] { padding-bottom: max(0.5rem, env(safe-area-inset-bottom)); }
+    .tenant-shell nav[aria-label="Main navigation"] a { min-height: 44px; padding-inline: 0.3rem; font-size: 0.68rem; line-height: 1.15; text-align: center; }
+    .html-form-action-toolbar { flex-wrap: wrap; gap: 0.4rem; padding: 0.55rem; }
+    .html-form-action-toolbar > div:first-child { flex: 1 1 100%; }
+    .html-form-action-toolbar > div:nth-child(2) { width: 100%; justify-content: space-between; gap: 0.35rem; }
+    .html-form-action-toolbar > div:nth-child(2) button { min-height: 42px; }
+    .html-document-template-toolbar-actions > button:nth-of-type(1),
+    .html-document-template-toolbar-actions > button:nth-of-type(2),
+    .html-document-template-toolbar-actions > button:nth-of-type(3) { width: 42px; justify-content: center; padding-inline: 0; }
+    .html-form-action-toolbar > div:nth-child(2) > button:last-child { flex: 1 1 auto; justify-content: center; }
+    .signature-pad-outer { width: 100%; }
+    .signature-pad-canvas { width: 100%; max-width: none; height: 76px; }
 }
 
 @media print {
